@@ -4,14 +4,25 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - "deploy/classroom-eks/**"
+      - "docs/**"
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - "deploy/classroom-eks/**"
+      - "docs/**"
 
 env:
   AWS_REGION: ap-southeast-2
   ECR_REGISTRY: 950177940921.dkr.ecr.ap-southeast-2.amazonaws.com
   ECR_REPOSITORY: idea-support-server3
+  KUSTOMIZATION: deploy/classroom-eks/apps/team3/kustomization.yaml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -58,6 +69,8 @@ jobs:
     needs: test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Check out the code
@@ -85,4 +98,21 @@ jobs:
           CONTAINER_IMAGE: ${{ env.ECR_REGISTRY }}/${{ env.ECR_REPOSITORY }}:latest
         run: |
           export REGISTRY_PASSWORD=$(aws ecr get-login-password --region $AWS_REGION)
-          ./gradlew jib -PprojectDataImageTargetEnv=prod
+          ./gradlew jib -PprojectDataImageTargetEnv=prod "-Djib.to.tags=$GITHUB_SHA" "-Djib.container.labels=org.opencontainers.image.revision=$GITHUB_SHA"
+
+      # Argo CD(classroom-team3)가 읽는 kustomization의 이미지 태그를 이번 커밋 번호로 바꿔 main에 기록한다.
+      # deploy/classroom-eks/** 만 바뀐 커밋은 paths-ignore 때문에 이 workflow를 다시 실행하지 않는다.
+      - name: Update team3 image tag for Argo CD
+        run: |
+          set -euo pipefail
+          sed -i -E "s|^(    newTag: ).*|\1${GITHUB_SHA}|" "$KUSTOMIZATION"
+          grep -q "newTag: ${GITHUB_SHA}" "$KUSTOMIZATION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add "$KUSTOMIZATION"
+          git commit -m "deploy(team3): image ${GITHUB_SHA::7}"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 5
+          done
+          exit 1

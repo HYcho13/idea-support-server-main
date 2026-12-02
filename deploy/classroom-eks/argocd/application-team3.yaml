@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: classroom-team3
+  namespace: argocd
+spec:
+  project: classroom-team3
+  source:
+    repoURL: https://github.com/HYcho13/idea-support-server-main.git
+    targetRevision: main
+    path: deploy/classroom-eks/apps/team3
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: team3
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

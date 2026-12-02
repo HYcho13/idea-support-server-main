@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: classroom-team3
+  namespace: argocd
+spec:
+  description: team3 idea-support-server (main -> EKS team3 namespace)
+  sourceRepos:
+    - https://github.com/HYcho13/idea-support-server-main.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: team3
+  # 클러스터 전체 리소스는 만들지 않는다. team3 namespace 안의 리소스만 허용.
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
