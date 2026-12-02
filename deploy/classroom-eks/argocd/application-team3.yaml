@@ -7,7 +7,7 @@ spec:
   project: classroom-team3
   source:
     repoURL: https://github.com/HYcho13/idea-support-server-main.git
-    targetRevision: main
+    targetRevision: deploy-team3
     path: deploy/classroom-eks/apps/team3
   destination:
     server: https://kubernetes.default.svc
