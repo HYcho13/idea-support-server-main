@@ -75,12 +75,8 @@ jobs:
       contents: write
 
     steps:
-      # main 보호 규칙(protect-main)은 Deploy keys만 우회하도록 설정한다.
-      # DEPLOY_KEY(쓰기 권한 deploy key의 개인키)로 checkout해야 아래 태그 커밋을 main에 push할 수 있다.
       - name: Check out the code
         uses: actions/checkout@v4
-        with:
-          ssh-key: ${{ secrets.DEPLOY_KEY }}
 
       - name: Set up JDK
         uses: actions/setup-java@v4
