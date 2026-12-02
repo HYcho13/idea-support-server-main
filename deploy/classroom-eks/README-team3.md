@@ -1,8 +1,9 @@
 # team3 EKS 배포 (main → classroom-main / namespace team3)
 
 흐름: main에 코드 push → GitHub Actions `Deploy`가 테스트 → Jib으로 ECR `idea-support-server3:<커밋SHA>`·`latest` 업로드
-→ 같은 job이 `apps/team3/kustomization.yaml`의 `newTag`를 커밋SHA로 바꿔 main에 커밋
-→ Argo CD `classroom-team3`가 변경을 감지해 team3 namespace의 spring을 새 이미지로 롤링 업데이트.
+→ 같은 job이 `apps/team3/kustomization.yaml`의 `newTag`를 커밋SHA로 바꾼 커밋을 배포 전용 브랜치 `deploy-team3`에 force-push
+  (main은 ruleset protect-main 때문에 봇이 직접 커밋할 수 없음)
+→ Argo CD `classroom-team3`(targetRevision: deploy-team3)가 변경을 감지해 team3 namespace의 spring을 새 이미지로 롤링 업데이트.
 
 ## 처음 한 번만 (PowerShell, context classroom-team3)
 

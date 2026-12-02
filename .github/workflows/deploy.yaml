@@ -19,6 +19,8 @@ env:
   ECR_REGISTRY: 950177940921.dkr.ecr.ap-southeast-2.amazonaws.com
   ECR_REPOSITORY: idea-support-server3
   KUSTOMIZATION: deploy/classroom-eks/apps/team3/kustomization.yaml
+  # Argo CD classroom-team3가 읽는 배포 전용 브랜치. main은 PR 필수 규칙이 있어 봇이 직접 커밋할 수 없다.
+  GITOPS_BRANCH: deploy-team3
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -100,7 +102,7 @@ jobs:
           export REGISTRY_PASSWORD=$(aws ecr get-login-password --region $AWS_REGION)
           ./gradlew jib -PprojectDataImageTargetEnv=prod "-Djib.to.tags=$GITHUB_SHA" "-Djib.container.labels=org.opencontainers.image.revision=$GITHUB_SHA"
 
-      # Argo CD(classroom-team3)가 읽는 kustomization의 이미지 태그를 이번 커밋 번호로 바꿔 main에 기록한다.
+      # Argo CD(classroom-team3)가 읽는 kustomization의 이미지 태그를 이번 커밋 번호로 바꿔 deploy-team3 브랜치에 기록한다.
       # deploy/classroom-eks/** 만 바뀐 커밋은 paths-ignore 때문에 이 workflow를 다시 실행하지 않는다.
       - name: Update team3 image tag for Argo CD
         run: |
@@ -111,8 +113,5 @@ jobs:
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add "$KUSTOMIZATION"
           git commit -m "deploy(team3): image ${GITHUB_SHA::7}"
-          for i in 1 2 3; do
-            git pull --rebase origin main && git push origin HEAD:main && exit 0
-            sleep 5
-          done
-          exit 1
+          # main의 이번 커밋 + 이미지 태그 커밋을 deploy-team3에 덮어쓴다 (main 보호 규칙과 무관).
+          git push --force origin "HEAD:refs/heads/${GITOPS_BRANCH}"
