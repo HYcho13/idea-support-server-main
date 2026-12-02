@@ -78,7 +78,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: HYcho13/idea-assist-demo
-          ref: ${{ vars.FRONTEND_REF || 'main' }}
+          ref: ${{ vars.FRONTEND_REF || 'master' }}
           path: frontend
       - uses: actions/setup-node@v4
         with:
