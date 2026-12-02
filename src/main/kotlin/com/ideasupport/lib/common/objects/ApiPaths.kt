@@ -6,6 +6,7 @@ object ApiPaths {
 
 	// common
 	private const val COMMON = "/common"
+	const val DEPLOY_DEMO = "$COMMON/deploy-demo"
 
 	// test
 	const val HEALTH = "$COMMON/health"
