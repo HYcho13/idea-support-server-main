@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.RestController
 @Tag(name = "Deploy Demo", description = "배포 버전 확인")
 @RestController
 class DeployDemoController {
-
 	@Api(
 		path = ApiPaths.DEPLOY_DEMO,
 		method = RequestMethod.GET,
