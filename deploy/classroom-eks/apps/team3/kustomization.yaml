@@ -6,4 +6,4 @@ resources:
   - spring.yaml
 images:
   - name: 950177940921.dkr.ecr.ap-southeast-2.amazonaws.com/idea-support-server3
-    newTag: latest
+    newTag: 4069c3533719b4f39a10c67ce97c88c4474bc75b
