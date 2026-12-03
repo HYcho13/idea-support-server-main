@@ -29,9 +29,9 @@ API = "https://kdict.korean.go.kr/standard/api/search.do"
 
 # 카테고리 → 기존 시드의 name_key, keywords, 표준국어대사전 전문 분야 코드
 CATEGORIES = {
-    "food": {"name_key": "음식개발", "keywords": "음식 개발 음식 요리 캠핑 간단한 도시락 재료", "cat": "42"},  # 식품
-    "program": {"name_key": "프로그램개발", "keywords": "프로그램 개발 프로그램 앱 소프트웨어 서비스 개발", "cat": "49"},  # 정보·통신
-    "contest": {"name_key": "공모전주제선정", "keywords": "공모전 사회 문제 해결 공익 주제 공모전 주제선정", "cat": "12,17,22"},  # 복지·사회 일반·환경
+    "food": {"name_key": "음식개발", "keywords": "음식 개발 음식 요리 캠핑 간단한 도시락 재료", "hint": re.compile(r"음식|요리|먹는|먹을|맛|과일|채소|곡식|양념|과자|음료|반찬|떡|빵|고기|생선|조리|식품|열매")},
+    "program": {"name_key": "프로그램개발", "keywords": "프로그램 개발 프로그램 앱 소프트웨어 서비스 개발", "hint": re.compile(r"컴퓨터|프로그램|정보|통신|데이터|전자|기기|장치|기계|화면|신호|네트워크|자동|기록|계산|측정")},
+    "contest": {"name_key": "공모전주제선정", "keywords": "공모전 사회 문제 해결 공익 주제 공모전 주제선정", "hint": re.compile(r"사회|환경|복지|공공|지역|주민|마을|공동체|쓰레기|오염|에너지|안전|재난|교육|문화|이웃|봉사|건강")},
 }
 # 검색 시작 음절: 자주 쓰는 첫 음절로 나눠 검색한다 (API는 검색어가 필수이고 한 검색어당 최대 1,000건).
 SYLLABLES = list("가간감강개거건게경계고공과관교구국권규그기나난내노누다단대도동두드라레로리마만매메모무문미바반배버보부분비사산상새서선설성세소수스시신아안애야어언에여연영오온요우운원유음의이인일자장재전정제조주중지차창채처천체초추치카커코크타탐태터토통트파판패페포표프피하한해행허호화회후휴")
@@ -94,7 +94,7 @@ def collect():
     api_key = os.environ.get("STDICT_API_KEY", "").strip()
     if not re.fullmatch(r"[0-9A-Fa-f]{32}", api_key):
         raise SystemExit("STDICT_API_KEY(32자리 16진수)가 필요합니다.")
-    have, rows, calls = existing_words(), {}, 0
+    have, rows = existing_words(), {}
     # 연결 확인: 응답이 없으면 수백 번 기다리지 않고 바로 멈춘다 (해외 실행 환경에서 막힐 수 있음).
     started = time.time()
     try:
@@ -102,31 +102,24 @@ def collect():
     except Exception as failure:
         raise SystemExit(f"표준국어대사전 API에 연결하지 못했습니다 ({time.time() - started:.1f}초): {failure}")
     print(f"연결 확인 {time.time() - started:.1f}초, '나무' 검색 {probe.get('total', 0)}건")
-    def keep(category, item):
+    # 실제 실행 결과 전문 분야(cat) 조건이 적용되지 않아(세 분야 결과가 똑같이 13,503건) 일반 명사를 한 번만 받고,
+    # 뜻풀이에 들어 있는 말로 카테고리를 나눈다.
+    with concurrent.futures.ThreadPoolExecutor(6) as pool:
+        items = [item for found in pool.map(lambda q: pages(api_key, q, "0", "start"), SYLLABLES) for item in found]
+    print(f"받은 항목 {len(items)}개 (첫 음절 {len(SYLLABLES)}개로 검색)")
+    for item in items:
         word = re.sub(r"[-^ ]", "", str(item.get("word", "")))
         first = (senses(item) or [{}])[0]
         definition = str(first.get("definition", "")).strip()
         if not HANGUL.match(word) or key(word) in have or word in BLOCKED_WORDS:
-            return
+            continue
         if first.get("type", "일반어") != "일반어" or BLOCKED_DEFINITION.search(definition):
-            return
-        rows.setdefault((category, word), definition)
-
-    for category, conf in CATEGORIES.items():
-        # 분야 전체를 와일드카드로 먼저 받아 보고, 안 되면 첫 음절별 검색으로 나눈다. 6개씩 동시에 요청한다.
-        try:
-            items = pages(api_key, "*", conf["cat"], "wildcard")
-        except (OSError, http.client.HTTPException, SystemExit):
-            items = []
-        mode = f"와일드카드 {len(items)}건"
-        if len(items) < 1000:
-            with concurrent.futures.ThreadPoolExecutor(6) as pool:
-                for found in pool.map(lambda q: pages(api_key, q, conf["cat"], "start"), SYLLABLES):
-                    items += found
-            mode += f" + 음절별 {len(SYLLABLES)}개 검색"
-        for item in items:
-            keep(category, item)
-        print(f"{category}: {sum(1 for c, _ in rows if c == category)}개 후보 ({mode}, 받은 항목 {len(items)}개)")
+            continue
+        for category, conf in CATEGORIES.items():
+            if conf["hint"].search(definition):
+                rows.setdefault((category, word), definition)
+    for category in CATEGORIES:
+        print(f"{category}: {sum(1 for c, _ in rows if c == category)}개 후보")
     os.makedirs(DATA, exist_ok=True)
     path = os.path.join(DATA, "candidates.csv")
     with open(path, "w", encoding="utf-8", newline="") as f:

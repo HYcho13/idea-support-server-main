@@ -1,6 +1,6 @@
 name: Collect dictionary words
 
-# 표준국어대사전 Open API로 단어 후보를 모아 아티팩트로 올린다. 실행 화면에서 직접 돌리거나 이 브랜치에 push하면 실행된다.
+# 표준국어대사전 Open API로 단어 후보를 모아 아티팩트로 올리고, 실행한 브랜치에 data/stdict/candidates.csv로 커밋한다. 실행 화면에서 직접 돌리거나 이 브랜치에 push하면 실행된다.
 on:
   workflow_dispatch:
   push:
@@ -8,7 +8,7 @@ on:
     paths: [scripts/stdict_words.py, .github/workflows/stdict-words.yaml]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   collect:
@@ -24,3 +24,10 @@ jobs:
         with:
           name: stdict-candidates
           path: data/stdict/candidates.csv
+      - name: Commit candidates to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/stdict/candidates.csv
+          git diff --cached --quiet || git commit -m "data: 표준국어대사전 단어 후보 갱신"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
