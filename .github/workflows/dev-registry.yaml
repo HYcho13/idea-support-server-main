@@ -74,6 +74,19 @@ jobs:
           test -n "$REGISTRY_USER"
           test -n "$REGISTRY_PASSWORD"
           echo "CONTAINER_IMAGE=${REGISTRY_HOST}/${REGISTRY_NAMESPACE}/idea-support-server:dev-${GITHUB_SHA}" >> "$GITHUB_ENV"
+      - name: Check out team frontend
+        uses: actions/checkout@v4
+        with:
+          repository: HYcho13/idea-assist-demo
+          ref: ${{ vars.FRONTEND_REF || 'master' }}
+          path: frontend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test and bundle team frontend
+        run: |
+          bash scripts/build-frontend.sh frontend
+          printf '### Frontend\n\nBundled `HYcho13/idea-assist-demo@%s` into the image.\n\n' "$(git -C frontend rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - run: chmod +x ./gradlew
       - name: Build and push dev image
         run: ./gradlew jib -PprojectDataImageTargetEnv=dev -Djib.to.tags=latest --console=plain
@@ -99,5 +112,6 @@ jobs:
           prefix="$REGISTRY_NAMESPACE"
           if [[ "$prefix" == team ]]; then prefix=example; fi
           curl --silent --show-error --fail "https://daelim.minq.live/$prefix/common/health" | jq -e '.status == "ok" and .database == "up"'
-          printf '\n### Lightsail deployment\n\nHealth: https://daelim.minq.live/%s/common/health\n\n' "$prefix" >> "$GITHUB_STEP_SUMMARY"
+          curl --silent --show-error --fail "https://daelim.minq.live/$prefix/" | grep -c '<div id="root">' > /dev/null
+          printf '\n### Lightsail deployment\n\nApp: https://daelim.minq.live/%s/\n\nHealth: https://daelim.minq.live/%s/common/health\n\n' "$prefix" "$prefix" >> "$GITHUB_STEP_SUMMARY"
           jq -r '"Result: " + .status + "\n\nDigest: `" + .image + "`"' deployment-result.json >> "$GITHUB_STEP_SUMMARY"
