@@ -1,0 +1,26 @@
+name: Collect dictionary words
+
+# 표준국어대사전 Open API로 단어 후보를 모아 아티팩트로 올린다. 실행 화면에서 직접 돌리거나 이 브랜치에 push하면 실행된다.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/stdict-words]
+    paths: [scripts/stdict_words.py, .github/workflows/stdict-words.yaml]
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect candidates
+        env:
+          STDICT_API_KEY: ${{ secrets.STDICT_API_KEY }}
+        run: python3 scripts/stdict_words.py collect
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stdict-candidates
+          path: data/stdict/candidates.csv
