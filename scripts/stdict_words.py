@@ -8,7 +8,9 @@ API: https://kdict.korean.go.kr/standard/openapi/openApiInfo.do
 단어는 실행할 때마다 가져오지 않고 미리 모아 DB에 넣는다. 다시 뽑기 응답 속도(0.5초 목표)와 부하 테스트를
 외부 사이트에 의존시키지 않기 위해서다.
 """
+import concurrent.futures
 import csv
+import http.client
 import json
 import os
 import re
@@ -53,18 +55,38 @@ def senses(item):
     return s if isinstance(s, list) else [s]
 
 
-def search(api_key, q, cat, start):
+def search(api_key, q, cat, start, method="start"):
     params = {"key": api_key, "q": q, "req_type": "json", "start": start, "num": 100, "advanced": "y",
-              "target": 1, "method": "start", "type1": "word", "pos": 1, "cat": cat, "letter_s": 2, "letter_e": 3}
+              "target": 1, "method": method, "type1": "word", "pos": 1, "cat": cat, "letter_s": 2, "letter_e": 3}
     url = f"{API}?{urllib.parse.urlencode(params)}"
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "idea-support-word-collector"}), timeout=10) as r:
-        body = r.read().decode("utf-8")
+    # 응답이 5초 안팎으로 느리고 가끔 끊겨서 30초 제한 + 3번까지 다시 시도한다.
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "idea-support-word-collector"}), timeout=30) as r:
+                body = r.read().decode("utf-8")
+            break
+        except (OSError, http.client.HTTPException):
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
     if not body.strip():
         return {}
     data = json.loads(body)
     if "error" in data:
         raise SystemExit(f"API error {data['error'].get('error_code')}: {data['error'].get('message')}")
     return data.get("channel", {})
+
+
+def pages(api_key, q, cat, method):
+    """한 검색어의 결과를 100개씩 최대 1,000개까지 모은다."""
+    items, start = [], 1
+    while start <= 1000:
+        chunk = search(api_key, q, cat, start, method).get("item") or []
+        items += chunk
+        if len(chunk) < 100:
+            break
+        start += 100
+    return items
 
 
 def collect():
@@ -80,28 +102,31 @@ def collect():
     except Exception as failure:
         raise SystemExit(f"표준국어대사전 API에 연결하지 못했습니다 ({time.time() - started:.1f}초): {failure}")
     print(f"연결 확인 {time.time() - started:.1f}초, '나무' 검색 {probe.get('total', 0)}건")
+    def keep(category, item):
+        word = re.sub(r"[-^ ]", "", str(item.get("word", "")))
+        first = (senses(item) or [{}])[0]
+        definition = str(first.get("definition", "")).strip()
+        if not HANGUL.match(word) or key(word) in have or word in BLOCKED_WORDS:
+            return
+        if first.get("type", "일반어") != "일반어" or BLOCKED_DEFINITION.search(definition):
+            return
+        rows.setdefault((category, word), definition)
+
     for category, conf in CATEGORIES.items():
-        for q in SYLLABLES:
-            start = 1
-            while start <= 1000:
-                channel = search(api_key, q, conf["cat"], start)
-                calls += 1
-                items = channel.get("item") or []
-                for item in items:
-                    word = re.sub(r"[-^ ]", "", str(item.get("word", "")))
-                    first = (senses(item) or [{}])[0]
-                    definition = str(first.get("definition", "")).strip()
-                    if not HANGUL.match(word) or key(word) in have or word in BLOCKED_WORDS:
-                        continue
-                    if first.get("type", "일반어") != "일반어" or BLOCKED_DEFINITION.search(definition):
-                        continue
-                    rows.setdefault((category, word), definition)
-                if len(items) < 100:
-                    break
-                start += 100
-                time.sleep(0.1)
-            time.sleep(0.1)
-        print(f"{category}: {sum(1 for c, _ in rows if c == category)}개 후보 (누적 호출 {calls}회)")
+        # 분야 전체를 와일드카드로 먼저 받아 보고, 안 되면 첫 음절별 검색으로 나눈다. 6개씩 동시에 요청한다.
+        try:
+            items = pages(api_key, "*", conf["cat"], "wildcard")
+        except (OSError, http.client.HTTPException, SystemExit):
+            items = []
+        mode = f"와일드카드 {len(items)}건"
+        if len(items) < 1000:
+            with concurrent.futures.ThreadPoolExecutor(6) as pool:
+                for found in pool.map(lambda q: pages(api_key, q, conf["cat"], "start"), SYLLABLES):
+                    items += found
+            mode += f" + 음절별 {len(SYLLABLES)}개 검색"
+        for item in items:
+            keep(category, item)
+        print(f"{category}: {sum(1 for c, _ in rows if c == category)}개 후보 ({mode}, 받은 항목 {len(items)}개)")
     os.makedirs(DATA, exist_ok=True)
     path = os.path.join(DATA, "candidates.csv")
     with open(path, "w", encoding="utf-8", newline="") as f:
@@ -109,11 +134,11 @@ def collect():
         w.writerow(["category", "word", "definition"])
         for (category, word), definition in sorted(rows.items()):
             w.writerow([category, word, definition])
-    print(f"{path}: {len(rows)}개, API 호출 {calls}회")
+    print(f"{path}: {len(rows)}개")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
-            f.write(f"## 표준국어대사전 단어 후보\n\nAPI 호출 {calls}회\n\n| 카테고리 | 후보 수 | 예시 |\n| --- | ---: | --- |\n")
+            f.write(f"## 표준국어대사전 단어 후보\n\n\n| 카테고리 | 후보 수 | 예시 |\n| --- | ---: | --- |\n")
             for category in CATEGORIES:
                 words = [wd for c, wd in sorted(rows) if c == category]
                 f.write(f"| {category} | {len(words)} | {', '.join(words[:15])} |\n")
