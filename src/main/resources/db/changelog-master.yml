@@ -7,3 +7,5 @@ databaseChangeLog:
       file: db/v2/002-seed.sql
   - include:
       file: db/v3/001-category-guides.sql
+  - include:
+      file: db/v4/001-stdict-words.sql
