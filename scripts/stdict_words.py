@@ -57,7 +57,7 @@ def search(api_key, q, cat, start):
     params = {"key": api_key, "q": q, "req_type": "json", "start": start, "num": 100, "advanced": "y",
               "target": 1, "method": "start", "type1": "word", "pos": 1, "cat": cat, "letter_s": 2, "letter_e": 3}
     url = f"{API}?{urllib.parse.urlencode(params)}"
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "idea-support-word-collector"}), timeout=20) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "idea-support-word-collector"}), timeout=10) as r:
         body = r.read().decode("utf-8")
     if not body.strip():
         return {}
@@ -68,10 +68,18 @@ def search(api_key, q, cat, start):
 
 
 def collect():
+    sys.stdout.reconfigure(line_buffering=True)
     api_key = os.environ.get("STDICT_API_KEY", "").strip()
     if not re.fullmatch(r"[0-9A-Fa-f]{32}", api_key):
         raise SystemExit("STDICT_API_KEY(32자리 16진수)가 필요합니다.")
     have, rows, calls = existing_words(), {}, 0
+    # 연결 확인: 응답이 없으면 수백 번 기다리지 않고 바로 멈춘다 (해외 실행 환경에서 막힐 수 있음).
+    started = time.time()
+    try:
+        probe = search(api_key, "나무", "0", 1)
+    except Exception as failure:
+        raise SystemExit(f"표준국어대사전 API에 연결하지 못했습니다 ({time.time() - started:.1f}초): {failure}")
+    print(f"연결 확인 {time.time() - started:.1f}초, '나무' 검색 {probe.get('total', 0)}건")
     for category, conf in CATEGORIES.items():
         for q in SYLLABLES:
             start = 1
