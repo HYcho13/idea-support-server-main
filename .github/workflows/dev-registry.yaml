@@ -45,6 +45,18 @@ jobs:
           distribution: temurin
       - run: chmod +x ./gradlew
       - run: ./gradlew ktlintCheck test --console=plain
+      - name: Test result table
+        if: always()
+        run: python3 scripts/test-summary.py build/test-results
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            build/test-results/
+            build/reports/tests/
+          if-no-files-found: ignore
 
   publish:
     name: Push dev image to Registry
