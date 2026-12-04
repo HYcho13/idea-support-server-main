@@ -18,6 +18,7 @@ class WordMatchComponent(
 		pool: List<WordEntity>,
 		minimum: Int,
 		userIdx: Long,
+		fillInMock: Boolean = false,
 	): WordMatchResult {
 		policy.check(input)
 		val tokens = policy.normalize(input).split(" ").filter { it.isNotBlank() }.map { policy.key(it) }
@@ -32,6 +33,12 @@ class WordMatchComponent(
 			}.filter { it.second > 0 }.sortedWith(compareByDescending<Pair<WordEntity, Int>> { it.second }.thenBy { it.first.id })
 		val best = ranked.filter { it.second == ranked.firstOrNull()?.second }
 		val direct = (if (best.size >= minimum) best else ranked).map { it.first }.take(40)
+		if (ai.source == "mock" && fillInMock && direct.size < minimum) {
+			// 사용자 카테고리 만들기 전용: mock 모드에는 단어를 골라 줄 AI가 없으므로, 키워드 일치 단어 뒤를
+			// 주제 이름으로 고정한 순서의 공통 단어로 채운다. 같은 주제는 항상 같은 단어 묶음을 받는다.
+			val filler = pool.sortedBy { it.id }.shuffled(java.util.Random(policy.key(input).hashCode().toLong()))
+			return WordMatchResult((direct + filler).distinctBy { it.id }.take(40), "mock")
+		}
 		if (direct.size >= minimum || ai.source == "mock") return WordMatchResult(direct, if (ai.source == "mock") "mock" else "keyword")
 		val key =
 			policy.hash(
