@@ -9,3 +9,5 @@ databaseChangeLog:
       file: db/v3/001-category-guides.sql
   - include:
       file: db/v4/001-stdict-words.sql
+  - include:
+      file: db/v5/001-user-words.sql

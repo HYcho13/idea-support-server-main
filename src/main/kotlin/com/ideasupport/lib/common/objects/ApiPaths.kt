@@ -34,6 +34,7 @@ object ApiPaths {
 	const val CATEGORIES = "$APP/categories"
 	const val CATEGORY_PREVIEW = "$CATEGORIES/preview"
 	const val DRAW_WORDS = "$APP/words/draw"
+	const val MY_WORDS = "$APP/words/mine"
 	const val IDEAS = "$APP/ideas"
 	const val IDEA = "$IDEAS/{id}"
 	const val RECOMBINE_IDEA = "$IDEA/recombine"

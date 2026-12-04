@@ -15,4 +15,14 @@ class WordController(private val service: WordService) {
 	fun draw(
 		@Valid @RequestBody input: DrawWordsInDto,
 	) = service.draw(input)
+
+	@Api(
+		path = ApiPaths.MY_WORDS,
+		method = RequestMethod.POST,
+		summary = "내 단어 추가",
+		description = "직접 입력한 단어(1~20자, 최대 10개)를 내 단어로 저장하고 아이디를 돌려줍니다. 이 아이디는 단어 고정·아이디어 생성에 쓸 수 있습니다.",
+	)
+	fun addMine(
+		@Valid @RequestBody input: AddMyWordInDto,
+	) = service.addMine(input)
 }
