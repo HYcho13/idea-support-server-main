@@ -48,6 +48,20 @@ TDD 흐름과 한글 테스트 이름 규칙은 [TDD 가이드](TDD_GUIDE.md)에
 | 실행 JAR | `build/libs/idea-support-server-0.0.1-SNAPSHOT.jar` |
 | 별도 React 배포 파일 | `demo-web/dist` |
 
+## 테스트 크기 (small / medium / large)
+
+테스트는 `src/test/kotlin/com/ideasupport/main/` 아래 패키지로 크기를 나눈다.
+
+| 크기 | 패키지 | 무엇을 띄우나 | 예시 | 실행 |
+| --- | --- | --- | --- | --- |
+| small | `main.small` | Spring·서버·DB 없음. 클래스를 직접 만들고 의존성은 mockito mock | `DeployDemoTest`, `JwtTest` | `.\gradlew.bat smallTest` |
+| medium | `main.medium` | Spring 일부(슬라이스)만. `@WebMvcTest`(컨트롤러·보안·JSON, 서비스는 `@MockBean`) 또는 `@DataJpaTest`(H2 인메모리) | `DeployDemoControllerSpec`, `CategoryWordRepositorySpec` | `.\gradlew.bat mediumTest` |
+| large | `main.large` | 애플리케이션 전체 + 실제 MySQL 테스트 DB. API를 호출해 DB까지 통과 | `DeployDemoApiTest`, `DomainApiTest` | `.\gradlew.bat largeTest` |
+
+- `smallTest`, `mediumTest`는 MySQL 없이 실행된다. `largeTest`와 전체 `test`는 아래 MySQL 테스트 DB 설정이 필요하다.
+- CI(`ktlintCheck test`)는 지금처럼 세 크기를 모두 실행한다.
+- IntelliJ: 오른쪽 Gradle 창 → Tasks → verification → `smallTest`/`mediumTest`/`largeTest` 더블클릭. 또는 테스트 폴더(`small` 등)를 우클릭 → Run.
+
 ## MySQL 테스트 DB
 
 업무 통합 테스트는 **실제 MySQL 8**의 별도 DB에서 마이그레이션·시드·FK·트랜잭션·쿼리를 검증한다. 테스트 AI는 mock이며 실제 Gemini 키나 과금 호출을 사용하지 않는다. Gemini 어댑터는 HTTP 경계를 대체해 오류·응답 해석을 검사한다.
