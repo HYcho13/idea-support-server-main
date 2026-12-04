@@ -125,5 +125,10 @@ jobs:
           if [[ "$prefix" == team ]]; then prefix=example; fi
           curl --silent --show-error --fail "https://daelim.minq.live/$prefix/common/health" | jq -e '.status == "ok" and .database == "up"'
           curl --silent --show-error --fail "https://daelim.minq.live/$prefix/" | grep -c '<div id="root">' > /dev/null
+          # 화면이 보내는 POST가 CORS(403)로 막히지 않는지 확인한다. 없는 계정 로그인이라 데이터는 생기지 않는다.
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST \
+            --header 'Origin: https://daelim.minq.live' --header 'Content-Type: application/json' \
+            --data '{"id":"deploy-cors-check","pw":"not-a-real-password"}' "https://daelim.minq.live/$prefix/app/user/login")
+          if [[ "$status" == 403 || "$status" == 5* ]]; then echo "::error::배포 주소의 POST가 $status 로 막힘 (CORS 확인)"; exit 1; fi
           printf '\n### Lightsail deployment\n\nApp: https://daelim.minq.live/%s/\n\nHealth: https://daelim.minq.live/%s/common/health\n\n' "$prefix" "$prefix" >> "$GITHUB_STEP_SUMMARY"
           jq -r '"Result: " + .status + "\n\nDigest: `" + .image + "`"' deployment-result.json >> "$GITHUB_STEP_SUMMARY"
