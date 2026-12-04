@@ -23,7 +23,9 @@ class MockAiClient : AiClient {
 			"${words.joinToString(" × ")}$suffix",
 			"[시연 예시] $category 분야에서 ${words.joinToString(
 				", ",
-			)}를 결합하는 아이디어입니다. ${if (direction.isBlank()) "작은 시제품으로 가능성을 확인해 보세요." else "'$direction' 방향으로 구성하고 작은 시제품으로 확인해 보세요."}",
+			)}${objectParticle(
+				words.lastOrNull().orEmpty(),
+			)} 결합하는 아이디어입니다. ${if (direction.isBlank()) "작은 시제품으로 가능성을 확인해 보세요." else "'$direction' 방향으로 구성하고 작은 시제품으로 확인해 보세요."}",
 		)
 	}
 
@@ -98,4 +100,11 @@ class MockAiClient : AiClient {
 		input: String,
 		candidates: List<WordOutDto>,
 	): List<String> = emptyList()
+}
+
+// 마지막 글자에 받침이 있으면 '을', 없으면 '를' (예: 생강을, 탄산수를). 한글이 아니면 '를'.
+internal fun objectParticle(word: String): String {
+	val last = word.lastOrNull() ?: return "를"
+	if (last !in '가'..'힣') return "를"
+	return if ((last - '가') % 28 == 0) "를" else "을"
 }
