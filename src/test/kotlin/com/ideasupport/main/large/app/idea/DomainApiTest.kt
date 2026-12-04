@@ -149,10 +149,10 @@ class DomainApiTest : MySqlApiTestSupport() {
 		assertFalse(words.findPoolWords().any { it.id == mine })
 	}
 
-	@Test fun `내 단어는 사람마다 10개까지다`() {
+	@Test fun `내 단어는 사람마다 30개까지다`() {
 		val (token, _) = member()
-		repeat(10) { request("POST", "/app/words/mine", mapOf("text" to "내단어${UUID.randomUUID().toString().take(6)}"), token) }
-		request("POST", "/app/words/mine", mapOf("text" to "열한번째"), token, 400)
+		repeat(30) { request("POST", "/app/words/mine", mapOf("text" to "내단어${UUID.randomUUID().toString().take(6)}"), token) }
+		request("POST", "/app/words/mine", mapOf("text" to "서른한번째"), token, 400)
 		request("POST", "/app/words/mine", mapOf("text" to "가".repeat(21)), token, 400)
 	}
 

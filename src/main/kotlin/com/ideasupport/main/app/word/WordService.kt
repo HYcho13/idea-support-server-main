@@ -66,6 +66,7 @@ class WordService(
 	}
 
 	companion object {
-		const val MY_WORDS_LIMIT = 10L
+		// 화면은 10개까지 보여 주지만, 화면에서 지운 단어도 서버에는 남으므로 넉넉히 둔다 (남용 방지용 상한).
+		const val MY_WORDS_LIMIT = 30L
 	}
 }
