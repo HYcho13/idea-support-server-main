@@ -27,6 +27,19 @@ class DomainApiTest : MySqlApiTestSupport() {
 		assertEquals("http://127.0.0.1:5173", response.getHeader("Access-Control-Allow-Origin"))
 	}
 
+	@Test fun `배포 주소에서 보낸 POST는 프록시 뒤에서도 CORS로 막히지 않는다`() {
+		val response =
+			mvc.perform(
+				post("/app/user/login").with {
+					it.serverName = "daelim.minq.live"
+					it
+				}.header("Origin", "https://daelim.minq.live")
+					.contentType("application/json").content("""{"id":"nobody","pw":"wrong-password"}"""),
+			).andReturn().response
+		assertNotEquals(403, response.status)
+		assertEquals("https://daelim.minq.live", response.getHeader("Access-Control-Allow-Origin"))
+	}
+
 	@Test fun `허용 목록에 없는 출처는 계속 거부된다`() {
 		assertEquals(
 			403,
@@ -91,8 +104,8 @@ class DomainApiTest : MySqlApiTestSupport() {
 	@Test fun `깨끗한 데이터베이스에서는 시드 개수와 빈 피드를 예측할 수 있다`() {
 		val (token, _) = member()
 		val items = request("GET", "/app/categories", token = token)["items"]
-		assertEquals(listOf(148, 149, 152), items.map { it["wordCount"].asInt() }.sorted())
-		assertEquals(441, jdbc.queryForObject("SELECT COUNT(*) FROM words", Int::class.java))
+		assertEquals(listOf(178, 198, 200), items.map { it["wordCount"].asInt() }.sorted())
+		assertEquals(568, jdbc.queryForObject("SELECT COUNT(*) FROM words", Int::class.java))
 		val feed = request("GET", "/app/posts", token = token)
 		assertTrue(feed["items"].isEmpty)
 		assertTrue(feed["nextCursor"].isNull)
@@ -116,14 +129,44 @@ class DomainApiTest : MySqlApiTestSupport() {
 		request("POST", "/app/user/refresh-token", mapOf("refreshToken" to refresh))
 	}
 
-	@Test fun `카테고리 미리보기는 저장하지 않으며 일치하는 단어가 부족하면 422를 반환한다`() {
+	@Test fun `카테고리 미리보기는 저장하지 않으며 mock 모드는 키워드가 없는 주제도 공통 단어로 채운다`() {
 		val (token, _) = member()
 		val before = categories.count()
 		val preview = request("POST", "/app/categories/preview", mapOf("name" to "캠핑 요리"), token)
 		assertTrue(preview["canCreate"].asBoolean())
 		assertEquals(before, categories.count())
-		request("POST", "/app/categories", mapOf("name" to "무의미한xyz"), token, 422)
+		// mock 모드에는 단어를 골라 줄 AI가 없다. 키 없이도 나만의 주제를 시연할 수 있게 공통 단어로 채운다.
+		val filled = request("POST", "/app/categories/preview", mapOf("name" to "무의미한xyz"), token)
+		assertTrue(filled["matchedWordCount"].asInt() >= 10)
+		assertEquals("mock", filled["matchSource"].asText())
 		assertEquals(before, categories.count())
+	}
+
+	@Test fun `내 단어는 추가한 사람만 고정하고 아이디어에 쓸 수 있다`() {
+		val (owner, _) = member()
+		val (other, _) = member()
+		val body = input()
+		val added = request("POST", "/app/words/mine", mapOf("text" to "  우주 캠핑 "), owner)
+		val mine = added["word"]["id"].asText()
+		assertEquals("우주 캠핑", added["word"]["text"].asText())
+		assertEquals(mine, request("POST", "/app/words/mine", mapOf("text" to "우주캠핑"), owner)["word"]["id"].asText())
+		val drawn = request("POST", "/app/words/draw", mapOf("categoryId" to body["categoryId"], "lockedWordIds" to listOf(mine)), owner)
+		assertEquals(mine, drawn["words"][0]["id"].asText())
+		assertTrue(drawn["words"][0]["locked"].asBoolean())
+		val wordIds = drawn["words"].map { it["id"].asText() }
+		val idea = request("POST", "/app/ideas", mapOf("categoryId" to body["categoryId"], "wordIds" to wordIds), owner, 201)
+		assertTrue(idea["idea"]["words"].any { it["text"].asText() == "우주 캠핑" })
+		request("POST", "/app/words/draw", mapOf("categoryId" to body["categoryId"], "lockedWordIds" to listOf(mine)), other, 400)
+		request("POST", "/app/ideas", mapOf("categoryId" to body["categoryId"], "wordIds" to wordIds), other, 400)
+		// 내 단어는 다른 사람의 나만의 주제 단어 풀에 섞이지 않는다.
+		assertFalse(words.findPoolWords().any { it.id == mine })
+	}
+
+	@Test fun `내 단어는 사람마다 30개까지다`() {
+		val (token, _) = member()
+		repeat(30) { request("POST", "/app/words/mine", mapOf("text" to "내단어${UUID.randomUUID().toString().take(6)}"), token) }
+		request("POST", "/app/words/mine", mapOf("text" to "서른한번째"), token, 400)
+		request("POST", "/app/words/mine", mapOf("text" to "가".repeat(21)), token, 400)
 	}
 
 	@Test fun `고정 단어 세 개와 다른 카테고리의 아이디는 거부된다`() {

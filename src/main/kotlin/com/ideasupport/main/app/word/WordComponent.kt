@@ -8,7 +8,7 @@ import com.ideasupport.lib.common.exception.ServerErrorException
 
 @Component
 class WordComponent(private val words: WordRepository, private val policy: ContentPolicyComponent) {
-	fun all(): List<WordEntity> = words.findAll()
+	fun all(): List<WordEntity> = words.findPoolWords()
 
 	fun inCategory(categoryId: String): List<WordEntity> = words.findCategoryWords(categoryId)
 
@@ -16,9 +16,12 @@ class WordComponent(private val words: WordRepository, private val policy: Conte
 		categoryId: String,
 		ids: List<String>,
 		required: Int? = null,
+		userIdx: Long? = null,
 	): List<WordEntity> {
 		policy.requireInput(ids.distinct().size == ids.size && (required == null || ids.size == required))
-		val found = inCategory(categoryId).associateBy { it.id }
+		// 카테고리 단어 + (로그인한 사용자의) 내 단어
+		val mine = if (userIdx == null) emptyList() else words.findUserWords(userIdx)
+		val found = (inCategory(categoryId) + mine).associateBy { it.id }
 		policy.requireInput(ids.all { it in found })
 		return ids.map { found.getValue(it) }
 	}

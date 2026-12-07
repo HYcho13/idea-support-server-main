@@ -45,6 +45,18 @@ jobs:
           distribution: temurin
       - run: chmod +x ./gradlew
       - run: ./gradlew ktlintCheck test --console=plain
+      - name: Test result table
+        if: always()
+        run: python3 scripts/test-summary.py build/test-results
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            build/test-results/
+            build/reports/tests/
+          if-no-files-found: ignore
 
   publish:
     name: Push dev image to Registry
@@ -74,6 +86,19 @@ jobs:
           test -n "$REGISTRY_USER"
           test -n "$REGISTRY_PASSWORD"
           echo "CONTAINER_IMAGE=${REGISTRY_HOST}/${REGISTRY_NAMESPACE}/idea-support-server:dev-${GITHUB_SHA}" >> "$GITHUB_ENV"
+      - name: Check out team frontend
+        uses: actions/checkout@v4
+        with:
+          repository: HYcho13/idea-assist-demo
+          ref: ${{ vars.FRONTEND_REF || 'master' }}
+          path: frontend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test and bundle team frontend
+        run: |
+          bash scripts/build-frontend.sh frontend
+          printf '### Frontend\n\nBundled `HYcho13/idea-assist-demo@%s` into the image.\n\n' "$(git -C frontend rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - run: chmod +x ./gradlew
       - name: Build and push dev image
         run: ./gradlew jib -PprojectDataImageTargetEnv=dev -Djib.to.tags=latest --console=plain
@@ -99,5 +124,11 @@ jobs:
           prefix="$REGISTRY_NAMESPACE"
           if [[ "$prefix" == team ]]; then prefix=example; fi
           curl --silent --show-error --fail "https://daelim.minq.live/$prefix/common/health" | jq -e '.status == "ok" and .database == "up"'
-          printf '\n### Lightsail deployment\n\nHealth: https://daelim.minq.live/%s/common/health\n\n' "$prefix" >> "$GITHUB_STEP_SUMMARY"
+          curl --silent --show-error --fail "https://daelim.minq.live/$prefix/" | grep -c '<div id="root">' > /dev/null
+          # 화면이 보내는 POST가 CORS(403)로 막히지 않는지 확인한다. 없는 계정 로그인이라 데이터는 생기지 않는다.
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST \
+            --header 'Origin: https://daelim.minq.live' --header 'Content-Type: application/json' \
+            --data '{"id":"deploy-cors-check","pw":"not-a-real-password"}' "https://daelim.minq.live/$prefix/app/user/login")
+          if [[ "$status" == 403 || "$status" == 5* ]]; then echo "::error::배포 주소의 POST가 $status 로 막힘 (CORS 확인)"; exit 1; fi
+          printf '\n### Lightsail deployment\n\nApp: https://daelim.minq.live/%s/\n\nHealth: https://daelim.minq.live/%s/common/health\n\n' "$prefix" "$prefix" >> "$GITHUB_STEP_SUMMARY"
           jq -r '"Result: " + .status + "\n\nDigest: `" + .image + "`"' deployment-result.json >> "$GITHUB_STEP_SUMMARY"
