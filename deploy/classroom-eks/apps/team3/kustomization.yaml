@@ -5,5 +5,5 @@ resources:
   - mysql.yaml
   - spring.yaml
 images:
-  - name: 950177940921.dkr.ecr.ap-southeast-2.amazonaws.com/idea-support-server3
+  - name: docker.minq.live/team3/idea-support-server
     newTag: latest
