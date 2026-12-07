@@ -129,7 +129,8 @@ tasks.withType<Test>().configureEach {
 	)
 }
 
-tasks.test {
+// 실제 MySQL 테스트 DB 접속 정보를 준비한다. 전체 test와 largeTest가 함께 사용한다.
+fun Test.useDedicatedMySqlTestDatabase() {
 	dependsOn(prepareTestDatabase)
 	doFirst {
 		if (System.getenv("IDEA_TEST_JDBC_URL").isNullOrBlank()) {
@@ -149,8 +150,30 @@ tasks.test {
 			"Tests require a dedicated MySQL database whose name ends in _test."
 		}
 	}
+}
+
+tasks.test {
+	useDedicatedMySqlTestDatabase()
 	finalizedBy(tasks.jacocoTestReport)
 }
+
+// 테스트 크기별 실행: small(순수 함수) → medium(Spring 슬라이스 + H2) → large(전체 서버 + MySQL)
+fun registerSizedTest(
+	name: String,
+	size: String,
+	description: String,
+) = tasks.register<Test>(name) {
+	group = "verification"
+	this.description = description
+	testClassesDirs = sourceSets.test.get().output.classesDirs
+	classpath = sourceSets.test.get().runtimeClasspath
+	filter { includeTestsMatching("com.ideasupport.main.$size.*") }
+}
+
+registerSizedTest("smallTest", "small", "Runs small tests: pure functions, no Spring context, server or DB.")
+registerSizedTest("mediumTest", "medium", "Runs medium tests: Spring slices (WebMvcTest/DataJpaTest) with mocks and in-memory H2.")
+registerSizedTest("largeTest", "large", "Runs large tests: the whole application through the API to a dedicated MySQL test DB.")
+	.configure { useDedicatedMySqlTestDatabase() }
 
 jacoco { toolVersion = "0.8.12" }
 tasks.jacocoTestReport {
