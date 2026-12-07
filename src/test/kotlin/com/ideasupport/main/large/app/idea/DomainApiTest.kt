@@ -27,6 +27,19 @@ class DomainApiTest : MySqlApiTestSupport() {
 		assertEquals("http://127.0.0.1:5173", response.getHeader("Access-Control-Allow-Origin"))
 	}
 
+	@Test fun `배포 주소에서 보낸 POST는 프록시 뒤에서도 CORS로 막히지 않는다`() {
+		val response =
+			mvc.perform(
+				post("/app/user/login").with {
+					it.serverName = "daelim.minq.live"
+					it
+				}.header("Origin", "https://daelim.minq.live")
+					.contentType("application/json").content("""{"id":"nobody","pw":"wrong-password"}"""),
+			).andReturn().response
+		assertNotEquals(403, response.status)
+		assertEquals("https://daelim.minq.live", response.getHeader("Access-Control-Allow-Origin"))
+	}
+
 	@Test fun `허용 목록에 없는 출처는 계속 거부된다`() {
 		assertEquals(
 			403,
