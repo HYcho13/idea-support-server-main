@@ -45,6 +45,16 @@ class WordMatchTest {
 		verify(ai, never()).selectWords(any(), any())
 	}
 
+	@Test fun `모의 모드의 사용자 카테고리는 같은 주제면 같은 공통 단어로 채운다`() {
+		whenever(ai.source).thenReturn("mock")
+		val first = component.match("반려식물 관리", pool, 10, 1, fillInMock = true)
+		val again = component.match("반려식물 관리", pool.reversed(), 10, 1, fillInMock = true)
+		assertEquals("mock", first.source)
+		assertEquals(15, first.words.size)
+		assertEquals(first.words.map { it.id }, again.words.map { it.id })
+		verify(ai, never()).selectWords(any(), any())
+	}
+
 	@Test fun `올바른 제공자 아이디는 캐시되고 후보 풀에서 반환된다`() {
 		provider()
 		whenever(ai.selectWords(any(), any())).thenReturn(pool.take(10).map { it.id })

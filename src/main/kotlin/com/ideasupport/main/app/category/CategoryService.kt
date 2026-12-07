@@ -43,7 +43,7 @@ class CategoryService(
 			)
 		}
 		limits.check("preview", user.idx!!)
-		val result = match.match(name, word.all(), 10, user.idx!!)
+		val result = match.match(name, word.all(), 10, user.idx!!, fillInMock = true)
 		if (result.words.size < 10) throw ServerErrorException(INTERNAL_ERROR_CODE.CATEGORY_MATCH_INSUFFICIENT)
 		val type = GuideType.from(input.guideType)
 		return PreviewCategoryOutDto(
@@ -64,7 +64,7 @@ class CategoryService(
 		val user = identity.current()
 		val preview = preview(input)
 		category.find(preview.name)?.let { return CreateCategoryOutDto(category.output(it), false) }
-		val candidates = match.match(preview.name, word.all(), 10, user.idx!!).words
+		val candidates = match.match(preview.name, word.all(), 10, user.idx!!, fillInMock = true).words
 		if (candidates.size < 10) throw ServerErrorException(INTERNAL_ERROR_CODE.CATEGORY_MATCH_INSUFFICIENT)
 		limits.check("category", user.idx!!)
 		return try {
