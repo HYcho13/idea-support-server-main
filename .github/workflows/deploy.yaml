@@ -10,9 +10,6 @@ on:
   pull_request:
     branches:
       - main
-    paths-ignore:
-      - "deploy/classroom-eks/**"
-      - "docs/**"
 
 env:
   # 2026-12-03 수업 서버 이전: AWS ECR 대신 dev와 같은 이미지 창고(docker.minq.live)에 main 태그로 올린다.
