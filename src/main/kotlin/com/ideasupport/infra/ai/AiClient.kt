@@ -15,6 +15,18 @@ interface AiClient {
 		variation: String?,
 	): GeneratedIdeaDto
 
+	/**
+	 * 생성 중인 제목·본문을 onPartial(title, content)로 계속 알려 준다(누적 스냅샷).
+	 * 기본 구현은 한 번에 만든 뒤 한 번 알린다.
+	 */
+	fun streamIdea(
+		category: String,
+		words: List<String>,
+		direction: String,
+		variation: String?,
+		onPartial: (String, String) -> Unit,
+	): GeneratedIdeaDto = generateIdea(category, words, direction, variation).also { onPartial(it.title, it.content) }
+
 	fun generateRecipe(
 		category: String,
 		title: String,

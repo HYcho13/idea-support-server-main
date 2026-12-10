@@ -172,4 +172,54 @@ class GeminiAiClientTest {
 		respond(body = envelope("""{"wordIds":["w1","w2"]}"""))
 		assertEquals(listOf("w1", "w2"), client().selectWords("주제", emptyList()))
 	}
+
+	private fun respondStream(
+		vararg chunks: Pair<String, String?>,
+		status: Int = 200,
+	) {
+		val lines =
+			chunks.flatMap { (text, finish) ->
+				val candidate = mutableMapOf<String, Any>("content" to mapOf("parts" to listOf(mapOf("text" to text))))
+				finish?.let { candidate["finishReason"] = it }
+				listOf("data: " + mapper.writeValueAsString(mapOf("candidates" to listOf(candidate))), "")
+			}
+
+		@Suppress("UNCHECKED_CAST")
+		val response = mock(HttpResponse::class.java) as HttpResponse<java.util.stream.Stream<String>>
+		`when`(response.statusCode()).thenReturn(status)
+		`when`(response.body()).thenReturn(lines.stream())
+		`when`(transport.stream(any())).thenReturn(response)
+	}
+
+	@Test fun `스트리밍은 조각마다 지금까지의 제목과 본문을 알리고 최종 결과를 해석한다`() {
+		respondStream("""{"title":"감자""" to null, """ 캠핑","content":"캠핑장""" to null, """에서"}""" to "STOP")
+		val seen = mutableListOf<Pair<String, String>>()
+		val result = client().streamIdea("음식", listOf("감자", "치즈", "캠핑"), "", null) { t, c -> seen += t to c }
+		assertEquals("감자 캠핑", result.title)
+		assertEquals("캠핑장에서", result.content)
+		assertEquals(listOf("감자" to "", "감자 캠핑" to "캠핑장", "감자 캠핑" to "캠핑장에서"), seen)
+		val captor = org.mockito.kotlin.argumentCaptor<java.net.http.HttpRequest>()
+		verify(transport).stream(captor.capture())
+		assertTrue(captor.firstValue.uri().toString().endsWith(":streamGenerateContent?alt=sse"))
+	}
+
+	@Test fun `스트리밍이 정상 종료되지 않으면 거부된다`() {
+		respondStream("""{"title":"제목","content":"잘린""" to "MAX_TOKENS")
+		assertEquals(
+			1108,
+			assertThrows(ServerErrorException::class.java) {
+				client().streamIdea("음식", listOf("a"), "", null) { _, _ -> }
+			}.errorCode,
+		)
+	}
+
+	@Test fun `스트리밍 HTTP 오류는 도메인 오류가 된다`() {
+		respondStream(status = 429)
+		assertEquals(
+			1107,
+			assertThrows(ServerErrorException::class.java) {
+				client().streamIdea("음식", listOf("a"), "", null) { _, _ -> }
+			}.errorCode,
+		)
+	}
 }
