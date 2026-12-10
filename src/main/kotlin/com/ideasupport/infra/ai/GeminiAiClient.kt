@@ -26,6 +26,8 @@ class GeminiAiClient(
 	@Value("\${app.ai.match-timeout-seconds:15}") private val matchTimeout: Long,
 	@Value("\${app.ai.max-concurrent:4}") maxConcurrent: Int,
 	private val http: GeminiHttpComponent,
+	// 생각(thinking) 단계를 줄이면 첫 응답이 빨라진다. Gemini 3.8 Flash 기본값은 medium이라 5초 제한에 걸리기 쉽다.
+	@Value("\${app.ai.thinking-level:auto}") private val thinkingLevel: String = "auto",
 ) : AiClient {
 	override val source = "gemini"
 	override val cacheVersion get() = "gemini-$model-v1"
@@ -142,7 +144,9 @@ class GeminiAiClient(
 					mapOf(
 						"systemInstruction" to mapOf("parts" to listOf(mapOf("text" to instruction))),
 						"contents" to listOf(mapOf("role" to "user", "parts" to listOf(mapOf("text" to mapper.writeValueAsString(data))))),
-						"generationConfig" to mapOf("responseMimeType" to "application/json", "responseSchema" to schema),
+						"generationConfig" to
+							mapOf("responseMimeType" to "application/json", "responseSchema" to schema) +
+							(thinkingConfig()?.let { mapOf("thinkingConfig" to it) } ?: emptyMap()),
 					),
 				)
 			val request =
@@ -175,6 +179,26 @@ class GeminiAiClient(
 			throw ServerErrorException(INTERNAL_ERROR_CODE.AI_UNAVAILABLE)
 		} finally {
 			permits.release()
+		}
+	}
+
+	/**
+	 * 모델 세대에 맞는 생각 설정 (auto: 빠른 응답 우선).
+	 * - Flash-Lite: 기본값이 이미 minimal(가장 빠름)이라 보내지 않는다.
+	 * - Gemini 3 이상: thinkingLevel low. (3.8 Flash·4는 minimal을 받지 않는다)
+	 * - Gemini 2.5 Flash: thinkingBudget 0(생각 끔). 2.5 Pro는 끌 수 없어 보내지 않는다.
+	 * AI_THINKING_LEVEL에 minimal·low·medium·high를 직접 넣을 수도 있고, default면 모델 기본값을 쓴다.
+	 */
+	internal fun thinkingConfig(): Map<String, Any>? {
+		val level = thinkingLevel.trim().lowercase()
+		val legacy = model.startsWith("gemini-2") || model.startsWith("gemini-1")
+		return when {
+			level.isEmpty() || level == "default" -> null
+			model.startsWith("gemini-2.5-flash") -> mapOf("thinkingBudget" to 0)
+			legacy -> null
+			level == "auto" -> if (model.contains("flash-lite")) null else mapOf("thinkingLevel" to "low")
+			level in setOf("minimal", "low", "medium", "high") -> mapOf("thinkingLevel" to level)
+			else -> null
 		}
 	}
 
