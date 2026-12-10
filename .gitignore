@@ -51,3 +51,6 @@ demo-web/test-results/
 # Team frontend build output (scripts/build-frontend.sh)
 src/main/resources/static/index.html
 src/main/resources/static/assets/
+
+### AI 관리자 토큰 해시: 배포 워크플로가 GitHub Secret에서 만들어 이미지에만 넣는다
+src/main/resources/ai-admin-token.sha256

@@ -64,3 +64,34 @@ Swagger에서 회원가입 → 로그인 → Authorize에 accessToken 입력 후
 DB 주소·계정·키·모델·AI 시간 제한은 `src/main/resources/.env`를 바꾸고 서버를 재시작한다.
 새 설정 항목은 `.env.template`과 application YAML에도 반영한다.
 API 계약은 `docs/API_SPEC.md`, 작업 결과는 `docs/WORK_LOG.md`에 함께 기록한다.
+
+## 시연 서버(dev)에 키 넣기: 관리자 API (2026-12-10)
+
+시연 서버의 환경변수는 수업 배포 서버가 정하므로 우리가 `GEMINI_API_KEY`를 넣을 수 없다.
+그래서 키를 **배포 후에 관리자 API로 등록**한다. 교수님·서버 접속 없이 GitHub 설정만으로 끝난다.
+
+### 혜연(관리자)이 할 일: GitHub Secret 두 개
+
+`Settings → Secrets and variables → Actions → New repository secret`
+
+| 이름 | 값 |
+| --- | --- |
+| `GEMINI_API_KEY` | Google AI Studio에서 발급한 키 |
+| `AI_ADMIN_TOKEN` | 아무도 추측할 수 없는 긴 무작위 문자열(40자 이상, 비밀번호 생성기 사용). 다른 곳에 쓰지 않는다 |
+
+그다음 dev에 병합하거나 `Dev Registry` 워크플로를 다시 실행하면 된다.
+
+### 흐름
+
+1. 이미지 빌드 직전: 워크플로가 `AI_ADMIN_TOKEN`의 **SHA-256 해시만** 계산해 이미지에 넣는다(`ai-admin-token.sha256`, Git에는 없음).
+2. 배포 후: 워크플로가 `PUT /team3/admin/ai-key`에 `X-Admin-Token: 토큰`과 `{"key": GEMINI_API_KEY}`를 HTTPS로 보낸다.
+3. 서버: 토큰을 해시해 이미지의 해시와 상수 시간 비교 → 맞으면 키를 AES-256-GCM으로 암호화해 DB `ai_settings`에 저장.
+   암호화 키는 수업 서버가 넣어 주는 `AES_KEY`에서 만든다(우리도 그 값을 모른다).
+4. 서버는 재시작 없이 Gemini를 쓴다. `common/health`의 `aiMode`가 `gemini`로 바뀌고, 워크플로가 이를 확인한다.
+
+### 지킨 것
+
+- 키가 Git·이미지·로그·채팅·응답 어디에도 평문으로 남지 않는다(응답은 `configured/source/aiMode/updatedAt`만).
+- 토큰이 없거나 틀리면 403, 같은 주소에서 10분에 5번 틀리면 429로 막는다. 이미지에 해시가 없으면 API 자체가 꺼진다(404).
+- DB가 유출돼도 키는 암호문이고, 서버의 `AES_KEY` 없이는 풀 수 없다.
+- 키를 바꾸려면 Secret을 고치고 워크플로를 다시 실행, 지우려면 `DELETE /admin/ai-key`(같은 토큰).

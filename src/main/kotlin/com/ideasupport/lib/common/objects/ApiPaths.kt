@@ -49,4 +49,5 @@ object ApiPaths {
 
 	// admin
 	private const val ADMIN = "/admin"
+	const val ADMIN_AI_KEY = "$ADMIN/ai-key"
 }

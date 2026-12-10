@@ -11,3 +11,5 @@ databaseChangeLog:
       file: db/v4/001-stdict-words.sql
   - include:
       file: db/v5/001-user-words.sql
+  - include:
+      file: db/v6/001-ai-settings.sql

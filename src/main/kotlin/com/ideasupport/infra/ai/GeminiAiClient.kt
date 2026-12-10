@@ -3,7 +3,6 @@ import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.stereotype.Component
 import java.net.URI
 import java.net.http.*
@@ -17,7 +16,6 @@ import com.ideasupport.lib.common.enum.INTERNAL_ERROR_CODE
 import com.ideasupport.lib.common.exception.ServerErrorException
 
 @Component
-@ConditionalOnProperty(name = ["app.ai.mode"], havingValue = "gemini")
 class GeminiAiClient(
 	private val mapper: ObjectMapper,
 	@Value("\${app.ai.key:}") private val apiKey: String,
@@ -29,10 +27,14 @@ class GeminiAiClient(
 	private val http: GeminiHttpComponent,
 	// 생각(thinking) 단계를 줄이면 첫 응답이 빨라진다. Gemini 3.8 Flash 기본값은 medium이라 5초 제한에 걸리기 쉽다.
 	@Value("\${app.ai.thinking-level:auto}") private val thinkingLevel: String = "auto",
+	// 관리자 API로 등록한 키(암호화 보관). 환경변수 키가 있으면 그쪽이 먼저다.
+	private val keys: AiKeyComponent? = null,
 ) : AiClient {
 	override val source = "gemini"
 	override val cacheVersion get() = "gemini-$model-v1"
 	private val permits = Semaphore(maxConcurrent.coerceAtLeast(1))
+
+	private fun activeKey(): String = apiKey.ifBlank { keys?.current().orEmpty() }
 
 	override fun generateIdea(
 		category: String,
@@ -220,7 +222,10 @@ class GeminiAiClient(
 		return HttpRequest.newBuilder(URI.create("https://generativelanguage.googleapis.com/v1beta/models/$model:$method"))
 			.timeout(
 				Duration.ofSeconds(timeout.coerceAtLeast(1)),
-			).header("Content-Type", "application/json").header("x-goog-api-key", apiKey).POST(HttpRequest.BodyPublishers.ofString(body)).build()
+			).header(
+				"Content-Type",
+				"application/json",
+			).header("x-goog-api-key", activeKey()).POST(HttpRequest.BodyPublishers.ofString(body)).build()
 	}
 
 	private fun checkStatus(status: Int) {
@@ -242,7 +247,7 @@ class GeminiAiClient(
 
 	/** 키·모델 확인, 동시 호출 제한, 예외를 서비스 오류 코드로 바꾸는 공통 처리. */
 	private fun <T> guarded(block: () -> T): T {
-		if (apiKey.isBlank() || !model.matches(Regex("[A-Za-z0-9._-]+"))) throw ServerErrorException(INTERNAL_ERROR_CODE.AI_UNAVAILABLE)
+		if (activeKey().isBlank() || !model.matches(Regex("[A-Za-z0-9._-]+"))) throw ServerErrorException(INTERNAL_ERROR_CODE.AI_UNAVAILABLE)
 		if (!permits.tryAcquire()) throw ServerErrorException(INTERNAL_ERROR_CODE.RATE_LIMITED)
 		try {
 			return block()
