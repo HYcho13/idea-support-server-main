@@ -1,14 +1,12 @@
 package com.ideasupport.infra.ai
 import org.springframework.stereotype.Component
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import com.ideasupport.core.dto.app.idea.GeneratedIdeaDto
 import com.ideasupport.core.dto.app.recipe.*
 import com.ideasupport.core.dto.app.word.WordOutDto
 import com.ideasupport.core.dto.app.guide.*
 
 @Component
-@ConditionalOnProperty(name = ["app.ai.mode"], havingValue = "mock", matchIfMissing = true)
 class MockAiClient(
 	// 시연 모드에서도 글자가 차례로 나타나는 모습을 보여 주기 위한 조각 사이 지연(ms). 테스트는 0.
 	@Value("\${app.ai.mock-stream-delay-ms:30}") private val streamDelayMs: Long = 30,
