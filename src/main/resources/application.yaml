@@ -34,7 +34,10 @@ app:
   ai:
     mode: ${AI_MODE:mock}
     key: ${GEMINI_API_KEY:}
-    model: ${AI_MODEL:}
+    # 비워 두면 로컬에서 검증한 가장 빠른 모델(docs/GEMINI_SETUP.md)을 쓴다. AI_MODE=gemini와 GEMINI_API_KEY만 넣으면 동작한다.
+    model: ${AI_MODEL:gemini-3.5-flash-lite}
+    # auto: 모델에 맞춰 생각 단계를 가장 짧게 (응답 속도 우선)
+    thinking-level: ${AI_THINKING_LEVEL:auto}
     idea-timeout-seconds: ${AI_IDEA_TIMEOUT_SECONDS:5}
     recipe-timeout-seconds: ${AI_RECIPE_TIMEOUT_SECONDS:20}
     match-timeout-seconds: ${AI_MATCH_TIMEOUT_SECONDS:15}

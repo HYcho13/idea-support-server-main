@@ -42,7 +42,7 @@ DB는 사전에 생성하고 해당 DB에 대한 테이블 생성·조회·수�
 - 요청 예제: [docs/requests.http](docs/requests.http)
 
 Swagger에서 회원가입 → 로그인 후 accessToken을 Authorize에 넣어 업무 API를 호출합니다.
-실제 Gemini 설정은 `src/main/resources/.env`에서 `AI_MODE=gemini`, `GEMINI_API_KEY`, `AI_MODEL`을 지정한 뒤 재시작합니다.
+실제 Gemini 설정은 `src/main/resources/.env`에서 `AI_MODE=gemini`, `GEMINI_API_KEY`를 지정한 뒤 재시작합니다. `AI_MODEL`은 비우면 `gemini-3.5-flash-lite`, 생각 단계(`AI_THINKING_LEVEL`)는 기본 `auto`(모델에 맞춰 가장 짧게)입니다.
 모델은 해당 계정에서 사용 가능한 값을 입력합니다. 실제 모드 실패를 mock 성공으로 바꾸지 않습니다.
 이 PC의 실제 환경 파일에는 `JWT_SECRET`, `SHA_KEY`, `AES_KEY`도 생성해 넣었습니다. 다른 환경은 각각 별도의 비밀값을 사용합니다.
 

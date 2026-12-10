@@ -41,6 +41,7 @@ class GeminiAiClientTest {
 	private fun client(
 		key: String = "test-only-key",
 		model: String = "test-model",
+		thinking: String = "auto",
 	) = GeminiAiClient(
 		mapper,
 		key,
@@ -50,6 +51,7 @@ class GeminiAiClientTest {
 		15,
 		1,
 		transport,
+		thinking,
 	)
 
 	private fun respond(
@@ -111,6 +113,41 @@ class GeminiAiClientTest {
 		val error = assertThrows(ServerErrorException::class.java) { generate() }
 		assertEquals(1109, error.errorCode)
 		assertFalse(error.message!!.contains("private"))
+	}
+
+	@Test fun `Gemini 3 이상 모델에는 생각 수준을 낮춰 보낸다`() {
+		respond(body = envelope("""{"title":"제목","content":"설명"}"""))
+		generate(client(model = "gemini-3.8-flash"))
+		val captor = org.mockito.kotlin.argumentCaptor<java.net.http.HttpRequest>()
+		verify(transport).send(captor.capture())
+		assertEquals("low", sentBody(captor.firstValue).path("generationConfig").path("thinkingConfig").path("thinkingLevel").asText())
+	}
+
+	@Test fun `모델 세대에 맞는 생각 설정을 고른다`() {
+		assertEquals(mapOf("thinkingLevel" to "low"), client(model = "gemini-3.8-flash").thinkingConfig())
+		assertNull(client(model = "gemini-3.5-flash-lite").thinkingConfig())
+		assertEquals(mapOf("thinkingLevel" to "high"), client(model = "gemini-3.8-flash", thinking = "high").thinkingConfig())
+		assertEquals(mapOf("thinkingBudget" to 0), client(model = "gemini-2.5-flash").thinkingConfig())
+		assertNull(client(model = "gemini-2.5-pro").thinkingConfig())
+		assertNull(client(model = "gemini-3.8-flash", thinking = "default").thinkingConfig())
+	}
+
+	private fun sentBody(request: java.net.http.HttpRequest): com.fasterxml.jackson.databind.JsonNode {
+		val subscriber = HttpResponse.BodySubscribers.ofString(Charsets.UTF_8)
+		request.bodyPublisher().get().subscribe(
+			object : java.util.concurrent.Flow.Subscriber<java.nio.ByteBuffer> {
+				override fun onSubscribe(subscription: java.util.concurrent.Flow.Subscription) {
+					subscriber.onSubscribe(subscription)
+				}
+
+				override fun onNext(item: java.nio.ByteBuffer) = subscriber.onNext(listOf(item))
+
+				override fun onError(throwable: Throwable) = subscriber.onError(throwable)
+
+				override fun onComplete() = subscriber.onComplete()
+			},
+		)
+		return mapper.readTree(subscriber.body.toCompletableFuture().get())
 	}
 
 	@Test fun `인증 정보가 없거나 모델이 잘못되면 제공자에 연락하지 않는다`() {
