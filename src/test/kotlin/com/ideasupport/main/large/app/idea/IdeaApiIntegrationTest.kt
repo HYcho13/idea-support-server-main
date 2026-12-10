@@ -126,4 +126,46 @@ class IdeaApiIntegrationTest : MySqlApiTestSupport() {
 		assertTrue(docs["paths"].has("/app/ideas"))
 		assertEquals("아이디어 생성", docs["paths"]["/app/ideas"]["post"]["summary"].asText())
 	}
+
+	private fun streamLines(
+		path: String,
+		body: Any?,
+		token: String,
+	): List<JsonNode> {
+		val builder = post(path).contentType("application/json").header("Authorization", "Bearer $token")
+		if (body != null) builder.content(mapper.writeValueAsBytes(body))
+		val response = mvc.perform(builder).andReturn().response
+		assertEquals(200, response.status, response.getContentAsString(Charsets.UTF_8))
+		assertTrue(response.contentType!!.startsWith("application/x-ndjson"))
+		return response.getContentAsString(Charsets.UTF_8).trim().lines().map { mapper.readTree(it) }
+	}
+
+	@Test fun `스트리밍 생성은 생성 중인 글을 줄마다 보내고 마지막 줄에 저장 결과를 보낸다`() {
+		val (token, _) = member()
+		val body = input(20)
+		val lines = streamLines("/app/ideas/stream", body, token)
+		assertTrue(lines.size > 2)
+		assertTrue(lines.dropLast(1).all { it["type"].asText() == "delta" })
+		val done = lines.last()
+		assertEquals("done", done["type"].asText())
+		assertFalse(done["cached"].asBoolean())
+		assertEquals(done["idea"]["content"].asText(), lines[lines.size - 2]["content"].asText())
+		val id = done["idea"]["id"].asText()
+		request("GET", "/app/ideas/$id", token = token)
+		// 같은 조합은 저장된 결과 한 줄만 바로 보낸다.
+		val cached = streamLines("/app/ideas/stream", body, token)
+		assertEquals(listOf("done"), cached.map { it["type"].asText() })
+		assertTrue(cached.single()["cached"].asBoolean())
+		val recombined = streamLines("/app/ideas/$id/recombine/stream", null, token)
+		assertEquals("done", recombined.last()["type"].asText())
+		assertEquals(id, recombined.last()["idea"]["parentIdeaId"].asText())
+		// 스트림 시작 전 오류는 일반 JSON 오류 응답이다.
+		assertEquals(
+			401,
+			mvc.perform(
+				post("/app/ideas/stream").contentType("application/json").content(mapper.writeValueAsBytes(body)),
+			).andReturn().response.status,
+		)
+		request("POST", "/app/ideas/stream", body.toMutableMap().also { it["wordIds"] = listOf("bad") }, token, 400)
+	}
 }

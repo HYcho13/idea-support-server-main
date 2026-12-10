@@ -18,3 +18,4 @@ aes:
 app:
   ai:
     mode: mock
+    mock-stream-delay-ms: 0
