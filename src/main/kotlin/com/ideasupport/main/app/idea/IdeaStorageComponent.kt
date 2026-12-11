@@ -33,7 +33,7 @@ class IdeaStorageComponent(
 	}
 
 	fun output(idea: IdeaEntity): IdeaOutDto {
-		val type = guideTypes.forCategory(idea.categoryId)
+		val type = if (idea.mode == "collision") GuideType.GENERAL else guideTypes.forCategory(idea.categoryId)
 		val hasGuide = recipes.findById(idea.id).orElse(null)?.kind == type.value
 		return IdeaOutDto(
 			idea.id, idea.categoryId,
@@ -44,6 +44,9 @@ class IdeaStorageComponent(
 			type == GuideType.FOOD && hasGuide,
 			idea.createdAt, type == GuideType.FOOD,
 			type.value, type.label, hasGuide,
+			idea.mode,
+			idea.categoryIds.split(',').filter { it.isNotBlank() }.ifEmpty { listOf(idea.categoryId) },
+			idea.categoryLabel,
 		)
 	}
 
@@ -55,6 +58,9 @@ class IdeaStorageComponent(
 		result: GeneratedIdeaDto,
 		selected: List<WordEntity>,
 		parentId: String?,
+		mode: String = "normal",
+		categoryIds: List<String> = emptyList(),
+		categoryLabel: String = "",
 	): IdeaEntity {
 		val idea =
 			ideas.saveAndFlush(
@@ -66,6 +72,9 @@ class IdeaStorageComponent(
 					content = result.content,
 					parentIdeaId = parentId,
 					source = source,
+					mode = mode,
+					categoryIds = categoryIds.joinToString(","),
+					categoryLabel = categoryLabel,
 				),
 			)
 		links.saveAll(selected.mapIndexed { index, word -> IdeaWordEntity(ideaId = idea.id, wordId = word.id, position = index) })

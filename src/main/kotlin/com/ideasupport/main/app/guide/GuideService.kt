@@ -23,14 +23,15 @@ class GuideService(
 		val user = identity.current()
 		val idea = ideas.get(id)
 		val category = categories.get(idea.categoryId)
-		val type = types.of(category)
+		val type = if (idea.mode == "collision") GuideType.GENERAL else types.of(category)
+		val categoryLabel = if (idea.mode == "collision") idea.categoryLabel else category.name
 		storage.find(id, type)?.let { return CreateGuideOutDto(storage.output(it), true) }
 		var created = false
 		val result =
 			coordinator.execute("guide:$id:${type.value}") {
 				storage.find(id, type) ?: run {
 					limits.check("recipe", user.idx!!)
-					val output = generation.generate(type, category.name, idea.title, idea.content)
+					val output = generation.generate(type, categoryLabel, idea.title, idea.content)
 					storage.save(id, output, generation.source).also { created = true }
 				}
 			}

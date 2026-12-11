@@ -45,6 +45,33 @@ class WordService(
 		return DrawWordsOutDto(result.map { DrawWordOutDto(it.id, it.text, it.id in input.lockedWordIds) }, direction, selected.source)
 	}
 
+	fun drawCollision(input: DrawCollisionWordsInDto): DrawCollisionWordsOutDto {
+		identity.current()
+		policy.requireInput(input.categoryIds.distinct().size == 3)
+		policy.requireInput(input.lockedWords.map { it.categoryId }.distinct().size == input.lockedWords.size)
+		policy.requireInput(input.lockedWords.map { it.wordId }.distinct().size == input.lockedWords.size)
+		policy.requireInput(input.lockedWords.all { it.categoryId in input.categoryIds })
+		policy.requireInput(input.previousWordIds.distinct().size == input.previousWordIds.size)
+		val categoryById = input.categoryIds.associateWith { categories.get(it) }
+		val locked =
+			input.lockedWords.associate { item ->
+				item.categoryId to words.validate(item.categoryId, listOf(item.wordId), required = 1).single()
+			}
+		val selected = words.drawAcross(input.categoryIds, locked, input.previousWordIds)
+		input.categoryIds.forEach(categories::recordUse)
+		return DrawCollisionWordsOutDto(
+			selected.map { (categoryId, word) ->
+				CollisionDrawWordOutDto(
+					id = word.id,
+					text = word.text,
+					categoryId = categoryId,
+					categoryName = categoryById.getValue(categoryId).name,
+					locked = categoryId in locked,
+				)
+			},
+		)
+	}
+
 	@Transactional
 	fun addMine(input: AddMyWordInDto): AddMyWordOutDto {
 		val user = identity.current()

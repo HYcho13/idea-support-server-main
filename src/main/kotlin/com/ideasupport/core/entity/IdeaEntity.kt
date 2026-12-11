@@ -15,6 +15,9 @@ class IdeaEntity(
 	@Column(columnDefinition = "TEXT") var content: String = "",
 	@Column(name = "parent_idea_id") var parentIdeaId: String? = null,
 	@Column(length = 16) var source: String = "mock",
+	@Column(length = 16) var mode: String = "normal",
+	@Column(name = "category_ids", length = 200) var categoryIds: String = "",
+	@Column(name = "category_label", length = 200) var categoryLabel: String = "",
 	var hidden: Boolean = false,
 	@Column(name = "created_at") var createdAt: Instant = Instant.now(),
 )
