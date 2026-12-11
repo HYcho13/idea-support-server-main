@@ -99,4 +99,19 @@ class WordMatchTest {
 		verify(repository, times(2)).save(saved.capture())
 		assertNotEquals(saved.allValues[0].cacheKey, saved.allValues[1].cacheKey)
 	}
+
+	@Test fun `실제 AI가 10개 미만을 고른 사용자 카테고리는 고른 단어를 앞에 두고 공통 단어로 채운다`() {
+		provider()
+		whenever(ai.selectWords(any(), any())).thenReturn(listOf("w3", "w7"))
+		val result = component.match("반려식물 관리", pool, 10, 1, fillInMock = true)
+		assertEquals("ai", result.source)
+		assertEquals(listOf("w3", "w7"), result.words.take(2).map { it.id })
+		assertEquals(15, result.words.size)
+	}
+
+	@Test fun `채우기를 요청하지 않은 단어 방향 매칭은 AI가 고른 만큼만 돌려준다`() {
+		provider()
+		whenever(ai.selectWords(any(), any())).thenReturn(listOf("w3"))
+		assertEquals(listOf("w3"), component.match("반려식물", pool, 3, 1).words.map { it.id })
+	}
 }
