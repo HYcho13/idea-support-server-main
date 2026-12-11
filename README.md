@@ -143,3 +143,11 @@ Cloud Build 파일을 사용하려면 `_CONTAINER_IMAGE` 치환값이 필요합�
 - API 변경 시 `docs/API_SPEC.md`·Swagger·`docs/student-guide`의 흐름 안내, DB 변경 시 `docs/schema/idea-support.dbml`과 온라인 ERD를 함께 갱신합니다. 구성 변경은 `docs/BACKEND_PLAN.md`, 작업 결과는 `docs/WORK_LOG.md`에 기록합니다.
 
 실제 `.env`는 Git과 JAR에서 제외합니다. 실행 파일만 옮길 때는 환경변수로 설정하거나 프로젝트의 resources 환경 파일 경로를 유지합니다. 키 발급·실제 연결 결과는 [Gemini 연결 안내](docs/GEMINI_SETUP.md)를 참고합니다.
+
+## sooyeon0o0 작업 내용
+
+- **충돌 조합 모드 API**: 충돌 단어 조합 조회와 아이디어 생성 흐름을 추가하고, 모드 저장을 위한 DB 변경 및 서비스·컴포넌트 테스트를 구현했습니다.
+- **이름 만들기 API**: `POST /app/ideas/{id}/names` 엔드포인트와 담백함·귀여움·힙함·고급스러움 분위기별 Gemini/mock 이름 생성을 추가했습니다. 후보 개수·길이·중복·유해 콘텐츠 검증과 재생성 variation도 포함했습니다.
+- **테스트 결과 문서화**: Locust 부하 테스트와 실제 AI 응답 시간 측정 결과를 문서로 정리했습니다.
+- **CI 보완**: `main` 대상 Pull Request에서도 필수 Lint and Test 검사가 실행되도록 배포 워크플로 조건을 정리했습니다.
+- 기능 구현 후 Kotlin 컴파일, 소규모 테스트와 코드 스타일 검사를 수행했습니다.
