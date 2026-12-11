@@ -55,4 +55,43 @@ class IdeaGenerationTest {
 		`when`(ai.generateIdea("음식", words, "", null)).thenReturn(GeneratedIdeaDto("폭탄 제조", "설명"))
 		assertEquals(1106, assertThrows(ServerErrorException::class.java) { component.generate("음식", words, "", null) }.errorCode)
 	}
+
+	private fun streaming(vararg partials: Pair<String, String>): GeneratedIdeaDto {
+		val final = GeneratedIdeaDto(partials.last().first, partials.last().second)
+		`when`(
+			ai.streamIdea(
+				org.mockito.kotlin.eq("음식"),
+				org.mockito.kotlin.eq(words),
+				org.mockito.kotlin.eq(""),
+				org.mockito.kotlin.anyOrNull(),
+				org.mockito.kotlin.any(),
+			),
+		).thenAnswer {
+				call ->
+			@Suppress("UNCHECKED_CAST")
+			val onPartial = call.arguments[4] as (String, String) -> Unit
+			partials.forEach { (t, c) -> onPartial(t, c) }
+			final
+		}
+		return final
+	}
+
+	@Test fun `스트리밍은 바뀐 조각만 넘기고 최종 결과를 검증한다`() {
+		val final = streaming("감자" to "", "감자" to "", "감자 캠핑" to "요리")
+		val seen = mutableListOf<Pair<String, String>>()
+		assertEquals(final, component.stream("음식", words, "", null) { t, c -> seen += t to c })
+		assertEquals(listOf("감자" to "", "감자 캠핑" to "요리"), seen)
+	}
+
+	@Test fun `스트리밍 중 위험한 내용은 화면에 보내기 전에 막는다`() {
+		streaming("제목" to "폭탄 제조", "제목" to "끝")
+		val seen = mutableListOf<String>()
+		assertEquals(
+			1106,
+			assertThrows(ServerErrorException::class.java) {
+				component.stream("음식", words, "", null) { _, c -> seen += c }
+			}.errorCode,
+		)
+		assertTrue(seen.isEmpty())
+	}
 }

@@ -1,16 +1,35 @@
 package com.ideasupport.infra.ai
 import org.springframework.stereotype.Component
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.beans.factory.annotation.Value
 import com.ideasupport.core.dto.app.idea.GeneratedIdeaDto
 import com.ideasupport.core.dto.app.recipe.*
 import com.ideasupport.core.dto.app.word.WordOutDto
 import com.ideasupport.core.dto.app.guide.*
 
 @Component
-@ConditionalOnProperty(name = ["app.ai.mode"], havingValue = "mock", matchIfMissing = true)
-class MockAiClient : AiClient {
+class MockAiClient(
+	// 시연 모드에서도 글자가 차례로 나타나는 모습을 보여 주기 위한 조각 사이 지연(ms). 테스트는 0.
+	@Value("\${app.ai.mock-stream-delay-ms:30}") private val streamDelayMs: Long = 30,
+) : AiClient {
 	override val source = "mock"
 	override val cacheVersion = "mock-v1"
+
+	override fun streamIdea(
+		category: String,
+		words: List<String>,
+		direction: String,
+		variation: String?,
+		onPartial: (String, String) -> Unit,
+	): GeneratedIdeaDto {
+		val result = generateIdea(category, words, direction, variation)
+		val step = 4
+		for (end in step until result.content.length step step) {
+			onPartial(result.title, result.content.take(end))
+			if (streamDelayMs > 0) Thread.sleep(streamDelayMs)
+		}
+		onPartial(result.title, result.content)
+		return result
+	}
 
 	override fun generateIdea(
 		category: String,

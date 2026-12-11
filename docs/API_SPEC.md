@@ -257,6 +257,23 @@ ID를 모르면 복원할 수 없으므로 프론트는 마지막 결과 ID나 �
 응답은 생성과 같으며 parentIdeaId가 원본 ID이고 cached:false다.
 각 호출은 새 생성이며 호출 제한을 적용한다. 자동 재시도로 여러 변형이 생기지 않도록 프론트는 중복 클릭을 막는다.
 
+### POST /app/ideas/stream · POST /app/ideas/{id}/recombine/stream
+
+생성 중인 글을 화면에 바로 보여 주기 위한 스트리밍 버전이다. 본문·검사·제한은 각각 생성, 다시 조합하기와 같다.
+응답은 `200`, `Content-Type: application/x-ndjson`이며 한 줄에 JSON 하나를 보낸다.
+
+```text
+{"type":"delta","title":"매콤한 치즈","content":""}
+{"type":"delta","title":"매콤한 치즈 감자 구이","content":"감자에 치즈와"}
+{"type":"done","idea":{...생성 응답의 idea...},"cached":false}
+```
+
+- `delta`의 title·content는 지금까지 생성된 전체 글(누적)이므로 프론트는 받은 값으로 바꿔 그리면 된다.
+- 저장된 조합이면 `done` 한 줄만 바로 보낸다(cached:true).
+- 첫 줄 전에 생긴 오류(인증, 입력, 요청 제한 등)는 다른 API와 같은 JSON 오류 응답이다.
+- 스트림 도중 실패하면 마지막 줄이 `{"type":"error","code":1110,"name":"AI_TIMEOUT","message":"...","retryAfter":null}`이고 결과는 저장하지 않는다.
+- Gemini는 `streamGenerateContent`(SSE)로 받으며, 진행이 보이므로 전체 제한 시간은 `recipe-timeout-seconds`(기본 20초)를 쓴다. 시연(mock) 모드도 `app.ai.mock-stream-delay-ms`(기본 30ms) 간격으로 나눠 보낸다.
+
 ## 6. 분야별 후속 가이드
 
 ### POST /app/ideas/{id}/guide
@@ -413,3 +430,15 @@ DB 또는 기본 단어가 준비되지 않으면 503과 status:degraded를 반�
 - 자유 입력 안전성 검사는 기본 금칙어 규칙과 AI 응답 구조 검증이다. 완전한 콘텐츠 심사 기능은 아니다.
 
 실제 연결·환경 파일 위치·측정값은 [Gemini 연결 안내](GEMINI_SETUP.md)를 참고한다.
+
+
+## 관리자: Gemini 키 등록
+
+`PUT /admin/ai-key` · `GET /admin/ai-key` · `DELETE /admin/ai-key`
+
+- 헤더 `X-Admin-Token`: 등록 토큰. 서버는 이미지에 들어 있는 토큰 해시(`ai-admin-token.sha256`)와 비교한다.
+- PUT 본문 `{"key":"<Gemini API 키>"}` (영문·숫자·`_`·`-` 30~200자)
+- 응답(키 값은 포함하지 않음): `{"configured":true,"source":"registered","aiMode":"gemini","updatedAt":"..."}`
+  - source: `env`(환경변수) | `registered`(이 API) | `none`
+- 오류: 토큰 틀림 403, 10분에 5번 틀림 429, 등록 기능 꺼짐(해시 없음) 404, 형식 오류 400
+- 키는 AES-256-GCM으로 암호화해 `ai_settings`에 저장하고, 등록 즉시 재시작 없이 Gemini를 쓴다. 자세한 흐름은 `docs/GEMINI_SETUP.md`.

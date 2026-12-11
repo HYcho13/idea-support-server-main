@@ -21,7 +21,11 @@ class IdeaService(
 ) {
 	fun get(id: String) = GetIdeaOutDto(storage.output(storage.get(id)))
 
-	fun create(input: CreateIdeaInDto): CreateIdeaOutDto {
+	/** onPartial이 있으면 생성 중인 제목·본문을 계속 넘긴다(저장된 조합이면 바로 결과만 반환). */
+	fun create(
+		input: CreateIdeaInDto,
+		onPartial: ((String, String) -> Unit)? = null,
+	): CreateIdeaOutDto {
 		val user = identity.current()
 		val selectedCategory = category.get(input.categoryId)
 		val words = word.validate(input.categoryId, input.wordIds, 3, user.idx)
@@ -35,7 +39,7 @@ class IdeaService(
 			coordinator.execute("idea:$key") {
 				storage.cached(key) ?: run {
 					limits.check("generation", user.idx!!)
-					val generated = generation.generate(selectedCategory.name, words.map { it.text }, direction, null)
+					val generated = generate(selectedCategory.name, words.map { it.text }, direction, null, onPartial)
 					try {
 						storage.save(input.categoryId, key, direction, generation.source, generated, words, null).also { created = true }
 					} catch (ex: DataIntegrityViolationException) {
@@ -46,14 +50,17 @@ class IdeaService(
 		return CreateIdeaOutDto(storage.output(result), !created)
 	}
 
-	fun recombine(id: String): CreateIdeaOutDto {
+	fun recombine(
+		id: String,
+		onPartial: ((String, String) -> Unit)? = null,
+	): CreateIdeaOutDto {
 		val user = identity.current()
 		val original = storage.get(id)
 		val words = storage.wordEntities(id)
 		val selectedCategory = category.get(original.categoryId)
 		limits.check("generation", user.idx!!)
 		val variation = UUID.randomUUID().toString()
-		val generated = generation.generate(selectedCategory.name, words.map { it.text }, original.direction, variation)
+		val generated = generate(selectedCategory.name, words.map { it.text }, original.direction, variation, onPartial)
 		val result =
 			storage.save(
 				original.categoryId,
@@ -71,5 +78,17 @@ class IdeaService(
 				id,
 			)
 		return CreateIdeaOutDto(storage.output(result), false)
+	}
+
+	private fun generate(
+		category: String,
+		words: List<String>,
+		direction: String,
+		variation: String?,
+		onPartial: ((String, String) -> Unit)?,
+	) = if (onPartial == null) {
+		generation.generate(category, words, direction, variation)
+	} else {
+		generation.stream(category, words, direction, variation, onPartial)
 	}
 }

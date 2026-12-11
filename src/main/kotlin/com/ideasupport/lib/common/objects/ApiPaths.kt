@@ -37,7 +37,9 @@ object ApiPaths {
 	const val MY_WORDS = "$APP/words/mine"
 	const val IDEAS = "$APP/ideas"
 	const val IDEA = "$IDEAS/{id}"
+	const val IDEAS_STREAM = "$IDEAS/stream"
 	const val RECOMBINE_IDEA = "$IDEA/recombine"
+	const val RECOMBINE_IDEA_STREAM = "$RECOMBINE_IDEA/stream"
 	const val IDEA_RECIPE = "$IDEA/recipe"
 	const val IDEA_GUIDE = "$IDEA/guide"
 	const val SHARES = "$APP/shares"
@@ -47,4 +49,5 @@ object ApiPaths {
 
 	// admin
 	private const val ADMIN = "/admin"
+	const val ADMIN_AI_KEY = "$ADMIN/ai-key"
 }

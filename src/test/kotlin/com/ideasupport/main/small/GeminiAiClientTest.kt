@@ -41,6 +41,7 @@ class GeminiAiClientTest {
 	private fun client(
 		key: String = "test-only-key",
 		model: String = "test-model",
+		thinking: String = "auto",
 	) = GeminiAiClient(
 		mapper,
 		key,
@@ -50,6 +51,7 @@ class GeminiAiClientTest {
 		15,
 		1,
 		transport,
+		thinking,
 	)
 
 	private fun respond(
@@ -113,6 +115,41 @@ class GeminiAiClientTest {
 		assertFalse(error.message!!.contains("private"))
 	}
 
+	@Test fun `Gemini 3 이상 모델에는 생각 수준을 낮춰 보낸다`() {
+		respond(body = envelope("""{"title":"제목","content":"설명"}"""))
+		generate(client(model = "gemini-3.8-flash"))
+		val captor = org.mockito.kotlin.argumentCaptor<java.net.http.HttpRequest>()
+		verify(transport).send(captor.capture())
+		assertEquals("low", sentBody(captor.firstValue).path("generationConfig").path("thinkingConfig").path("thinkingLevel").asText())
+	}
+
+	@Test fun `모델 세대에 맞는 생각 설정을 고른다`() {
+		assertEquals(mapOf("thinkingLevel" to "low"), client(model = "gemini-3.8-flash").thinkingConfig())
+		assertEquals(mapOf("thinkingLevel" to "low"), client(model = "gemini-3.5-flash-lite").thinkingConfig())
+		assertEquals(mapOf("thinkingLevel" to "high"), client(model = "gemini-3.8-flash", thinking = "high").thinkingConfig())
+		assertEquals(mapOf("thinkingBudget" to 0), client(model = "gemini-2.5-flash").thinkingConfig())
+		assertNull(client(model = "gemini-2.5-pro").thinkingConfig())
+		assertNull(client(model = "gemini-3.8-flash", thinking = "default").thinkingConfig())
+	}
+
+	private fun sentBody(request: java.net.http.HttpRequest): com.fasterxml.jackson.databind.JsonNode {
+		val subscriber = HttpResponse.BodySubscribers.ofString(Charsets.UTF_8)
+		request.bodyPublisher().get().subscribe(
+			object : java.util.concurrent.Flow.Subscriber<java.nio.ByteBuffer> {
+				override fun onSubscribe(subscription: java.util.concurrent.Flow.Subscription) {
+					subscriber.onSubscribe(subscription)
+				}
+
+				override fun onNext(item: java.nio.ByteBuffer) = subscriber.onNext(listOf(item))
+
+				override fun onError(throwable: Throwable) = subscriber.onError(throwable)
+
+				override fun onComplete() = subscriber.onComplete()
+			},
+		)
+		return mapper.readTree(subscriber.body.toCompletableFuture().get())
+	}
+
 	@Test fun `인증 정보가 없거나 모델이 잘못되면 제공자에 연락하지 않는다`() {
 		assertThrows(ServerErrorException::class.java) { generate(client(key = "")) }
 		assertThrows(ServerErrorException::class.java) { generate(client(model = "../bad")) }
@@ -134,5 +171,55 @@ class GeminiAiClientTest {
 	@Test fun `단어 매칭은 이후 후보 검증을 위해 아이디를 반환한다`() {
 		respond(body = envelope("""{"wordIds":["w1","w2"]}"""))
 		assertEquals(listOf("w1", "w2"), client().selectWords("주제", emptyList()))
+	}
+
+	private fun respondStream(
+		vararg chunks: Pair<String, String?>,
+		status: Int = 200,
+	) {
+		val lines =
+			chunks.flatMap { (text, finish) ->
+				val candidate = mutableMapOf<String, Any>("content" to mapOf("parts" to listOf(mapOf("text" to text))))
+				finish?.let { candidate["finishReason"] = it }
+				listOf("data: " + mapper.writeValueAsString(mapOf("candidates" to listOf(candidate))), "")
+			}
+
+		@Suppress("UNCHECKED_CAST")
+		val response = mock(HttpResponse::class.java) as HttpResponse<java.util.stream.Stream<String>>
+		`when`(response.statusCode()).thenReturn(status)
+		`when`(response.body()).thenReturn(lines.stream())
+		`when`(transport.stream(any())).thenReturn(response)
+	}
+
+	@Test fun `스트리밍은 조각마다 지금까지의 제목과 본문을 알리고 최종 결과를 해석한다`() {
+		respondStream("""{"title":"감자""" to null, """ 캠핑","content":"캠핑장""" to null, """에서"}""" to "STOP")
+		val seen = mutableListOf<Pair<String, String>>()
+		val result = client().streamIdea("음식", listOf("감자", "치즈", "캠핑"), "", null) { t, c -> seen += t to c }
+		assertEquals("감자 캠핑", result.title)
+		assertEquals("캠핑장에서", result.content)
+		assertEquals(listOf("감자" to "", "감자 캠핑" to "캠핑장", "감자 캠핑" to "캠핑장에서"), seen)
+		val captor = org.mockito.kotlin.argumentCaptor<java.net.http.HttpRequest>()
+		verify(transport).stream(captor.capture())
+		assertTrue(captor.firstValue.uri().toString().endsWith(":streamGenerateContent?alt=sse"))
+	}
+
+	@Test fun `스트리밍이 정상 종료되지 않으면 거부된다`() {
+		respondStream("""{"title":"제목","content":"잘린""" to "MAX_TOKENS")
+		assertEquals(
+			1108,
+			assertThrows(ServerErrorException::class.java) {
+				client().streamIdea("음식", listOf("a"), "", null) { _, _ -> }
+			}.errorCode,
+		)
+	}
+
+	@Test fun `스트리밍 HTTP 오류는 도메인 오류가 된다`() {
+		respondStream(status = 429)
+		assertEquals(
+			1107,
+			assertThrows(ServerErrorException::class.java) {
+				client().streamIdea("음식", listOf("a"), "", null) { _, _ -> }
+			}.errorCode,
+		)
 	}
 }

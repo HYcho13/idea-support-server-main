@@ -100,6 +100,19 @@ jobs:
           bash scripts/build-frontend.sh frontend
           printf '### Frontend\n\nBundled `HYcho13/idea-assist-demo@%s` into the image.\n\n' "$(git -C frontend rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
       - run: chmod +x ./gradlew
+      - name: Add AI admin token hash to the image (hash only, never the token)
+        env:
+          AI_ADMIN_TOKEN: ${{ secrets.AI_ADMIN_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 서버는 이 해시와 맞는 토큰을 보낸 요청만 Gemini 키 등록을 허용한다. 해시로는 토큰을 되돌릴 수 없다.
+          if [[ -n "$AI_ADMIN_TOKEN" ]]; then
+            printf '%s' "$AI_ADMIN_TOKEN" | sha256sum | cut -d' ' -f1 > src/main/resources/ai-admin-token.sha256
+            echo "AI admin token hash added."
+          else
+            echo "::warning::AI_ADMIN_TOKEN secret이 없어 Gemini 키 등록 API가 꺼진 채로 배포됩니다."
+          fi
       - name: Build and push dev image
         run: ./gradlew jib -PprojectDataImageTargetEnv=dev -Djib.to.tags=latest --console=plain
       - name: Show image location
@@ -132,3 +145,25 @@ jobs:
           if [[ "$status" == 403 || "$status" == 5* ]]; then echo "::error::배포 주소의 POST가 $status 로 막힘 (CORS 확인)"; exit 1; fi
           printf '\n### Lightsail deployment\n\nApp: https://daelim.minq.live/%s/\n\nHealth: https://daelim.minq.live/%s/common/health\n\n' "$prefix" "$prefix" >> "$GITHUB_STEP_SUMMARY"
           jq -r '"Result: " + .status + "\n\nDigest: `" + .image + "`"' deployment-result.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Register Gemini key on the deployed server
+        env:
+          AI_ADMIN_TOKEN: ${{ secrets.AI_ADMIN_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          prefix="$REGISTRY_NAMESPACE"
+          if [[ "$prefix" == team ]]; then prefix=example; fi
+          if [[ -z "$AI_ADMIN_TOKEN" || -z "$GEMINI_API_KEY" ]]; then
+            echo "::warning::AI_ADMIN_TOKEN 또는 GEMINI_API_KEY secret이 없어 시연 서버는 mock 모드로 남습니다."
+            printf '\n### Gemini key\n\nSkipped: secrets not set (server stays in mock mode).\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # 키는 HTTPS 본문으로만 보내고(로그에는 GitHub가 가린다), 응답에는 키 대신 설정 여부만 온다.
+          jq -n --arg key "$GEMINI_API_KEY" '{key:$key}' | curl --silent --show-error --fail-with-body --max-time 30 -X PUT \
+            --header "X-Admin-Token: $AI_ADMIN_TOKEN" --header 'Content-Type: application/json' \
+            --data-binary @- "https://daelim.minq.live/$prefix/admin/ai-key" > ai-key-status.json
+          jq -e '.configured == true and .aiMode == "gemini"' ai-key-status.json > /dev/null
+          curl --silent --show-error --fail "https://daelim.minq.live/$prefix/common/health" | jq -e '.aiMode == "gemini"' > /dev/null
+          printf '\n### Gemini key\n\nRegistered through the admin API (source: %s). Health aiMode: gemini.\n' "$(jq -r .source ai-key-status.json)" >> "$GITHUB_STEP_SUMMARY"
+          rm -f ai-key-status.json
