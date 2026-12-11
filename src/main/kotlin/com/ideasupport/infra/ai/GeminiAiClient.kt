@@ -20,7 +20,7 @@ class GeminiAiClient(
 	private val mapper: ObjectMapper,
 	@Value("\${app.ai.key:}") private val apiKey: String,
 	@Value("\${app.ai.model:}") private val model: String,
-	@Value("\${app.ai.idea-timeout-seconds:5}") private val ideaTimeout: Long,
+	@Value("\${app.ai.idea-timeout-seconds:10}") private val ideaTimeout: Long,
 	@Value("\${app.ai.recipe-timeout-seconds:20}") private val recipeTimeout: Long,
 	@Value("\${app.ai.match-timeout-seconds:15}") private val matchTimeout: Long,
 	@Value("\${app.ai.max-concurrent:4}") maxConcurrent: Int,
@@ -268,7 +268,7 @@ class GeminiAiClient(
 	/**
 	 * 모델 세대에 맞는 생각 설정 (auto: 빠른 응답 우선).
 	 * - Flash-Lite 포함 Gemini 3 이상: low. minimal(Flash-Lite 기본값)은 빠르지만 아이디어가 단순해서,
-	 *   5초 안에 끝나는 범위에서 한 단계 더 생각하게 한다(2026-12-11).
+	 *   아이디어 제한을 10초로 늘리면서 medium으로 더 생각하게 한다(2026-12-11, low에서 평균 1.38초 측정).
 	 * - Gemini 3 이상: thinkingLevel low. (3.8 Flash·4는 minimal을 받지 않는다)
 	 * - Gemini 2.5 Flash: thinkingBudget 0(생각 끔). 2.5 Pro는 끌 수 없어 보내지 않는다.
 	 * AI_THINKING_LEVEL에 minimal·low·medium·high를 직접 넣을 수도 있고, default면 모델 기본값을 쓴다.
@@ -280,7 +280,7 @@ class GeminiAiClient(
 			level.isEmpty() || level == "default" -> null
 			model.startsWith("gemini-2.5-flash") -> mapOf("thinkingBudget" to 0)
 			legacy -> null
-			level == "auto" -> mapOf("thinkingLevel" to "low")
+			level == "auto" -> mapOf("thinkingLevel" to "medium")
 			level in setOf("minimal", "low", "medium", "high") -> mapOf("thinkingLevel" to level)
 			else -> null
 		}
