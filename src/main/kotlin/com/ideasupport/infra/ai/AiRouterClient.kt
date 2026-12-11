@@ -3,6 +3,7 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Primary
 import org.springframework.stereotype.Component
 import com.ideasupport.core.dto.app.idea.GeneratedIdeaDto
+import com.ideasupport.core.dto.app.idea.GeneratedIdeaNamesDto
 import com.ideasupport.core.dto.app.recipe.GeneratedRecipeDto
 import com.ideasupport.core.dto.app.word.WordOutDto
 import com.ideasupport.core.dto.app.guide.GeneratedGuideDto
@@ -53,6 +54,14 @@ class AiRouterClient(
 		content: String,
 		kind: String,
 	): GeneratedGuideDto = active().generateGuide(category, title, content, kind)
+
+	override fun generateNames(
+		title: String,
+		content: String,
+		words: List<String>,
+		tone: String,
+		variation: Int,
+	): GeneratedIdeaNamesDto = active().generateNames(title, content, words, tone, variation)
 
 	override fun selectWords(
 		input: String,
