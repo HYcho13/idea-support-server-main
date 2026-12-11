@@ -1,26 +1,62 @@
-# Idea Support Server
+# Idea Support Server (3팀)
 
-학생 아이디어 보조 앱에 연결하는 Kotlin / Spring Boot / MySQL 백엔드입니다.
+아이디어 보조 서비스의 Kotlin / Spring Boot / MySQL 백엔드입니다. 웹 화면([HYcho13/idea-assist-demo](https://github.com/HYcho13/idea-assist-demo))을 함께 빌드해 같은 주소에서 제공하고, Android 앱도 같은 API를 씁니다.
 기존 자체 회원·JWT 인증을 사용하며, 기능별 Controller → Service → Component 구조로 구현했습니다.
 
-## 구현한 기능
+- **시연 주소 (dev):** https://daelim.minq.live/team3/ · 상태 확인 `/team3/common/health` (`aiMode`가 gemini면 실제 AI)
+- **수업 k8s (main):** k8s.minq.live, 네임스페이스 `team3`, Argo CD 앱 `classroom-team3`
 
-- 카테고리 조회·추가·연관 단어 미리보기
-- 단어 3개 추출, 최대 2개 고정, 방향성·리롤
-- AI 아이디어 생성, 같은 조합 결과 재사용, 동시 생성 공유, 다시 조합
-- 분야별 후속 가이드 생성·재사용: 조리법·구현 가이드·공모전 기획안·실행 계획
-- 링크 공유 HTML, 최신순·인기순 피드, 내 글·반응 집계, 반응 변경·취소
-- 기존 회원가입·로그인·토큰 갱신·본인 프로필
-- MySQL 스키마·기본 단어 자동 적재, Swagger, 호출 제한·공통 오류
+## 구현한 기능 (2026-12-11 기준)
 
-기본 카테고리는 음식 개발 149개, 프로그램 개발 152개, 공모전 주제선정 148개입니다.
-공통 단어는 중복을 합쳐 441개이며 새 DB에 Liquibase가 자동 적재합니다. 일반 실행에서 시연 회원을 자동 생성하지 않습니다.
-아이디어 기록 저장은 학생 프론트엔드의 localStorage/SQLite가 담당합니다.
+- 카테고리 조회·추가(주제를 쓰면 맞는 단어 10개 이상을 골라 생성)·연관 단어 미리보기
+- 단어 3개 추출, 최대 2개 고정, 직전 단어와 겹치지 않는 리롤, 방향성
+- 내 단어 직접 입력 (`POST /app/words/mine`, 사용자당 최대 30개)
+- AI 아이디어 생성·다시 조합, 같은 조합 결과 재사용, 동시 생성 공유, 호출 제한(사용자 1분 10회, IP 30회)
+- **스트리밍 생성** (`POST /app/ideas/stream`, `/recombine/stream`): NDJSON으로 글자를 바로 전송
+- 분야별 후속 가이드: 조리법·구현 가이드·공모전 기획안·실행 계획
+- **Gemini 키 관리자 API** (`PUT /admin/ai-key`): 서버 환경변수 없이 키를 AES-GCM으로 암호화해 DB에 저장하고, 재시작 없이 Gemini로 전환. 자세한 내용은 [Gemini 연결 안내](docs/GEMINI_SETUP.md)
+- 링크 공유 HTML, 최신순·인기순 피드, 반응
+- 회원가입·로그인·토큰 갱신(웹·앱은 게스트 계정 자동 생성)
+- MySQL 스키마·단어 자동 적재(Liquibase db/v1~v6), Swagger, 공통 오류
+
+### 단어 풀
+
+카테고리별 단어는 음식 개발 178개, 프로그램 개발 198개, 공모전 주제선정 200개, 총 576개 연결입니다(기본 시드 + 표준국어대사전에서 검수한 127개).
+사전 후보 수집은 Actions에서 수동 실행합니다.
+
+| 워크플로 | 출처 | Secret | 결과 |
+|---|---|---|---|
+| `stdict-words.yaml` | 표준국어대사전 | `STDICT_API_KEY` | `data/stdict/candidates.csv` |
+| `krdict-words.yaml` | 한국어기초사전 (초급·중급, 대표 뜻, 한자어 제외) | `KRDICT_API_KEY` | `data/krdict/candidates.csv` |
+
+후보는 사람이 검수해 `approved.csv`에 넣고 `python3 scripts/stdict_words.py sql`로 Liquibase 시드를 만듭니다.
+
+### AI
+
+| 항목 | 값 |
+|---|---|
+| 기본 모델 | `gemini-3.5-flash-lite` (`AI_MODEL`) |
+| 생각 단계 | `auto` → low (`AI_THINKING_LEVEL`) |
+| 아이디어 시간 제한 | 5초 (`AI_IDEA_TIMEOUT_SECONDS`), 가이드 20초 |
+| 키가 없거나 실패할 때 | mock 모드로 `시연 예시` 문장 |
+
+## 배포
+
+| | dev (시연) | main (수업 k8s) |
+|---|---|---|
+| 시작 | dev에 병합 | dev→main PR 병합 (보호 규칙: PR + Lint and Test) |
+| 워크플로 | `dev-registry.yaml` | `deploy.yaml` |
+| 이미지 | `docker.minq.live/team3/idea-support-server` | 같은 저장소, `main`·`main-<SHA>` 태그 |
+| 반영 | 수업 배포 서버 `_cd/team3`, 웹 화면 함께 포함 | 태그를 `deploy-team3` 브랜치에 기록 → Argo CD |
+| 배포 후 | health·CORS 점검, Gemini 키 자동 등록 | Argo CD Synced/Healthy |
+| AI | Gemini (관리자 API로 등록) | `spring.yaml`의 `AI_MODE=mock` |
+
+Actions Summary에 테스트 결과 표가 나옵니다. 부하 테스트 결과는 [docs/LOAD_TEST.md](docs/LOAD_TEST.md).
 
 ## 실행
 
 Java 17과 MySQL 8.0이 필요합니다. 기존 기반은 Kotlin 1.9.21 / Spring Boot 3.2.1 / Gradle 8.5입니다.
-현재 이 PC는 `src/main/resources/.env`에 실제 DB·Gemini 설정이 들어 있으며 Gemini 모드로 실행됩니다.
+로컬 실행은 `src/main/resources/.env`(`.env.template` 복사)를 사용합니다.
 시연용 예시만 필요하면 같은 파일에서 `AI_MODE=mock`으로 바꿀 수 있습니다.
 
 Docker를 사용하는 경우:
@@ -94,7 +130,7 @@ Windows의 Java 임시 경로 문제를 피하는 설정은 실행·테스트 �
 ## 컨테이너 빌드
 
 기본 이미지명은 `local/idea-support-server`입니다. 원격 대상은 `containerImage` 또는 `CONTAINER_IMAGE`로 지정합니다.
-Cloud Build 파일을 사용하려면 `_CONTAINER_IMAGE` 치환값이 필요합니다. 이번 작업에서 원격 업로드·배포는 하지 않았습니다.
+Cloud Build 파일을 사용하려면 `_CONTAINER_IMAGE` 치환값이 필요합니다. 실제 배포는 위 "배포"의 Actions 워크플로가 Jib으로 빌드해 올립니다.
 
 ## 업데이트 위치
 
