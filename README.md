@@ -143,3 +143,20 @@ Cloud Build 파일을 사용하려면 `_CONTAINER_IMAGE` 치환값이 필요합�
 - API 변경 시 `docs/API_SPEC.md`·Swagger·`docs/student-guide`의 흐름 안내, DB 변경 시 `docs/schema/idea-support.dbml`과 온라인 ERD를 함께 갱신합니다. 구성 변경은 `docs/BACKEND_PLAN.md`, 작업 결과는 `docs/WORK_LOG.md`에 기록합니다.
 
 실제 `.env`는 Git과 JAR에서 제외합니다. 실행 파일만 옮길 때는 환경변수로 설정하거나 프로젝트의 resources 환경 파일 경로를 유지합니다. 키 발급·실제 연결 결과는 [Gemini 연결 안내](docs/GEMINI_SETUP.md)를 참고합니다.
+
+## sooyeon0o0 작업 내용
+
+- **충돌 조합 모드 API**: 충돌 단어 조합 조회와 아이디어 생성 흐름을 추가하고, 모드 저장을 위한 DB 변경 및 서비스·컴포넌트 테스트를 구현했습니다.
+- **이름 만들기 API**: `POST /app/ideas/{id}/names` 엔드포인트와 담백함·귀여움·힙함·고급스러움 분위기별 Gemini/mock 이름 생성을 추가했습니다. 후보 개수·길이·중복·유해 콘텐츠 검증과 재생성 variation도 포함했습니다.
+- **AI 결과 10초 이내 테스트**: Chrome DevTools Network에서 `POST /team3/app/ideas/stream`을 5회 직접 측정했습니다. 5회 모두 HTTP 200·10초 이내였으며, 평균 5.46초·최대 6.15초로 목표 달성을 확인하고 결과를 문서화했습니다.
+- **부하 테스트 문서화**: Locust 부하 테스트 결과를 정리했습니다.
+- **CI 보완**: `main` 대상 Pull Request에서도 필수 Lint and Test 검사가 실행되도록 배포 워크플로 조건을 정리했습니다.
+- 기능 구현 후 Kotlin 컴파일, 소규모 테스트와 코드 스타일 검사를 수행했습니다.
+
+### 테스트한 내용
+
+- **백엔드 자동 테스트**: `compileKotlin`·`compileTestKotlin` 컴파일, `smallTest` 154개, `ktlintCheck`를 실행해 모두 통과하는 것을 확인했습니다.
+- **AI 결과 5초 이내 테스트**: Gemini 모드의 `POST /team3/app/ideas/stream`을 Chrome DevTools Network로 5회 측정했습니다. 5회 모두 HTTP 200이었고 평균 1.38초·최대 1.51초로 5초 이내 목표를 달성했습니다.
+- **AI 결과 10초 이내 테스트**: 품질 우선 설정에서 같은 스트리밍 API를 5회 다시 측정했습니다. 5회 모두 HTTP 200·10초 이내였고 평균 5.46초·최대 6.15초였습니다.
+- **Locust 부하 테스트**: 로그인 후 카테고리 조회와 단어 3개 추출 시나리오를 10명·30명 사용자로 각각 2분간 실행했습니다. 10명은 4.98 RPS·95%ile 26ms, 30명은 15.23 RPS·95%ile 21ms였으며 두 테스트 모두 실패 0건이었습니다.
+- **CI 확인**: GitHub Actions의 프론트 테스트와 백엔드 Lint and Test 결과를 확인하고 실패 0건을 확인했습니다.
