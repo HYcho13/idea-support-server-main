@@ -36,7 +36,7 @@
 | 항목 | 값 |
 |---|---|
 | 기본 모델 | `gemini-3.5-flash-lite` (`AI_MODEL`) |
-| 생각 단계 | `auto` → medium (`AI_THINKING_LEVEL`) |
+| 생각 단계 | `auto` → high (`AI_THINKING_LEVEL`) |
 | 아이디어 시간 제한 | 10초 (`AI_IDEA_TIMEOUT_SECONDS`), 가이드 20초 |
 | 키가 없거나 실패할 때 | mock 모드로 `시연 예시` 문장 |
 
