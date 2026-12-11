@@ -120,12 +120,12 @@ class GeminiAiClientTest {
 		generate(client(model = "gemini-3.8-flash"))
 		val captor = org.mockito.kotlin.argumentCaptor<java.net.http.HttpRequest>()
 		verify(transport).send(captor.capture())
-		assertEquals("low", sentBody(captor.firstValue).path("generationConfig").path("thinkingConfig").path("thinkingLevel").asText())
+		assertEquals("medium", sentBody(captor.firstValue).path("generationConfig").path("thinkingConfig").path("thinkingLevel").asText())
 	}
 
 	@Test fun `모델 세대에 맞는 생각 설정을 고른다`() {
-		assertEquals(mapOf("thinkingLevel" to "low"), client(model = "gemini-3.8-flash").thinkingConfig())
-		assertEquals(mapOf("thinkingLevel" to "low"), client(model = "gemini-3.5-flash-lite").thinkingConfig())
+		assertEquals(mapOf("thinkingLevel" to "medium"), client(model = "gemini-3.8-flash").thinkingConfig())
+		assertEquals(mapOf("thinkingLevel" to "medium"), client(model = "gemini-3.5-flash-lite").thinkingConfig())
 		assertEquals(mapOf("thinkingLevel" to "high"), client(model = "gemini-3.8-flash", thinking = "high").thinkingConfig())
 		assertEquals(mapOf("thinkingBudget" to 0), client(model = "gemini-2.5-flash").thinkingConfig())
 		assertNull(client(model = "gemini-2.5-pro").thinkingConfig())
