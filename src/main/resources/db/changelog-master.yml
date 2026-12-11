@@ -15,3 +15,5 @@ databaseChangeLog:
       file: db/v6/001-ai-settings.sql
   - include:
       file: db/v7/001-collision-mode.sql
+  - include:
+      file: db/v8/001-curated-words.sql
