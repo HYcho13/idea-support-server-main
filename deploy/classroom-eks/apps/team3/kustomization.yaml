@@ -6,4 +6,4 @@ resources:
   - spring.yaml
 images:
   - name: docker.minq.live/team3/idea-support-server
-    newTag: latest
+    newTag: main-8ea9cb7debd14785e3ae19db589b68cd5264d0fb
