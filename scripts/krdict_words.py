@@ -10,7 +10,6 @@ API: https://krdict.korean.go.kr/openApi/openApiInfo
   3. 동음이의어: 대표 뜻풀이(sup_no 0 또는 1)만 쓴다 (sup_no)
 카테고리 분류, 금지어, 기존 단어 제외는 표준국어대사전 수집기(stdict_words.py)와 같은 규칙을 쓴다.
 """
-import concurrent.futures
 import csv
 import http.client
 import os
@@ -27,6 +26,7 @@ from stdict_words import BLOCKED_DEFINITION, BLOCKED_WORDS, CATEGORIES, HANGUL, 
 DATA = os.path.join(ROOT, "data", "krdict")
 API = "https://krdict.korean.go.kr/api/search"
 GRADES = {"초급", "중급"}
+DELAY = float(os.environ.get("KRDICT_DELAY", "0.5"))
 HANJA = re.compile(r"[㐀-鿿豈-﫿]")
 
 
@@ -34,15 +34,17 @@ def search(api_key, q, level, start):
     params = {"key": api_key, "q": q, "part": "word", "sort": "dict", "start": start, "num": 100, "advanced": "y",
               "target": 1, "method": "start", "type1": "word", "pos": 1, "level": level, "letter_s": 2, "letter_e": 3}
     url = f"{API}?{urllib.parse.urlencode(params)}"
-    for attempt in range(3):
+    # 동시에 여러 요청을 보내면 사전 서버가 응답을 끊는다(WinError 10060). 한 번에 하나씩, 간격을 두고 보낸다.
+    for attempt in range(5):
+        time.sleep(DELAY)
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "idea-support-word-collector"}), timeout=30) as r:
                 body = r.read()
             break
         except (OSError, http.client.HTTPException):
-            if attempt == 2:
+            if attempt == 4:
                 raise
-            time.sleep(2 * (attempt + 1))
+            time.sleep(5 * (attempt + 1))
     root = ET.fromstring(body)
     if root.tag == "error":
         raise SystemExit(f"API error {root.findtext('error_code')}: {root.findtext('message')}")
@@ -52,7 +54,11 @@ def search(api_key, q, level, start):
 def pages(api_key, q, level):
     items, start = [], 1
     while start <= 1000:
-        chunk = search(api_key, q, level, start)
+        try:
+            chunk = search(api_key, q, level, start)
+        except (OSError, http.client.HTTPException) as failure:
+            print(f"  건너뜀: '{q}' {level} {start}번부터 ({failure})")
+            break
         items += chunk
         if len(chunk) < 100:
             break
@@ -88,8 +94,12 @@ def collect():
     except Exception as failure:
         raise SystemExit(f"한국어기초사전 API에 연결하지 못했습니다: {failure}")
     jobs = [(q, level) for q in SYLLABLES for level in ("level1", "level2")]
-    with concurrent.futures.ThreadPoolExecutor(6) as pool:
-        entries = [parse(i) for found in pool.map(lambda j: pages(api_key, *j), jobs) for i in found]
+    entries = []
+    for n, (q, level) in enumerate(jobs, 1):
+        found = pages(api_key, q, level)
+        entries += [parse(i) for i in found]
+        if n % 20 == 0:
+            print(f"{n}/{len(jobs)} 검색 완료, 누적 {len(entries)}개")
     print(f"받은 항목 {len(entries)}개")
     have, rows = existing_words(), {}
     for e in entries:

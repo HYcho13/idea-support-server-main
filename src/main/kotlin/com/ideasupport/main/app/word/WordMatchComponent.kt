@@ -36,8 +36,7 @@ class WordMatchComponent(
 		if (ai.source == "mock" && fillInMock && direct.size < minimum) {
 			// 사용자 카테고리 만들기 전용: mock 모드에는 단어를 골라 줄 AI가 없으므로, 키워드 일치 단어 뒤를
 			// 주제 이름으로 고정한 순서의 공통 단어로 채운다. 같은 주제는 항상 같은 단어 묶음을 받는다.
-			val filler = pool.sortedBy { it.id }.shuffled(java.util.Random(policy.key(input).hashCode().toLong()))
-			return WordMatchResult((direct + filler).distinctBy { it.id }.take(40), "mock")
+			return WordMatchResult((direct + filler(input, pool)).distinctBy { it.id }.take(40), "mock")
 		}
 		if (direct.size >= minimum || ai.source == "mock") return WordMatchResult(direct, if (ai.source == "mock") "mock" else "keyword")
 		val key =
@@ -49,23 +48,35 @@ class WordMatchComponent(
 			)
 
 		fun read(): WordMatchResult? = cache.get(key)?.let { ids -> WordMatchResult(pool.filter { it.id in ids }, "cache") }
-		read()?.let { return it }
-		return coordinator.execute("match:$key") {
-			read() ?: run {
-				limits.check("preview", userIdx)
-				val candidates = (direct + pool.sortedBy { it.id }).distinctBy { it.id }.take(400)
-				val selected = ai.selectWords(input, candidates.map { WordOutDto(it.id, it.text) })
-				if (selected.distinct().size != selected.size || selected.size > 40) throw com.ideasupport.lib.common.exception.ServerErrorException(com.ideasupport.lib.common.enum.INTERNAL_ERROR_CODE.AI_RESPONSE_INVALID)
-				if (selected.any {
-							id ->
-						candidates.none { it.id == id }
+		val picked =
+			read() ?: coordinator.execute("match:$key") {
+				read() ?: run {
+					limits.check("preview", userIdx)
+					val candidates = (direct + pool.sortedBy { it.id }).distinctBy { it.id }.take(400)
+					val selected = ai.selectWords(input, candidates.map { WordOutDto(it.id, it.text) })
+					if (selected.distinct().size != selected.size || selected.size > 40) throw com.ideasupport.lib.common.exception.ServerErrorException(com.ideasupport.lib.common.enum.INTERNAL_ERROR_CODE.AI_RESPONSE_INVALID)
+					if (selected.any {
+								id ->
+							candidates.none { it.id == id }
+						}
+					) {
+						throw com.ideasupport.lib.common.exception.ServerErrorException(com.ideasupport.lib.common.enum.INTERNAL_ERROR_CODE.AI_RESPONSE_INVALID)
 					}
-				) {
-					throw com.ideasupport.lib.common.exception.ServerErrorException(com.ideasupport.lib.common.enum.INTERNAL_ERROR_CODE.AI_RESPONSE_INVALID)
+					cache.put(key, input, selected)
+					WordMatchResult(candidates.filter { it.id in selected }, "ai")
 				}
-				cache.put(key, input, selected)
-				WordMatchResult(candidates.filter { it.id in selected }, "ai")
 			}
+		if (fillInMock && picked.words.size < minimum) {
+			// 사용자 카테고리: 공통 단어 풀(음식·프로그램·공모전)과 먼 분야는 AI가 고른 단어가 10개보다 적을 수 있다.
+			// 강제 결합 발상이라 관련이 덜한 단어도 재료가 되므로, 고른 단어 뒤를 주제별로 고정된 공통 단어로 채운다.
+			return WordMatchResult((picked.words + filler(input, pool)).distinctBy { it.id }.take(40), picked.source)
 		}
+		return picked
 	}
+
+	/** 같은 주제는 항상 같은 순서가 되도록 주제 이름으로 섞은 공통 단어. */
+	private fun filler(
+		input: String,
+		pool: List<WordEntity>,
+	): List<WordEntity> = pool.sortedBy { it.id }.shuffled(java.util.Random(policy.key(input).hashCode().toLong()))
 }

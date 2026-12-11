@@ -146,7 +146,7 @@ class GeminiAiClient(
 		val schema = obj(mapOf("wordIds" to mapOf("type" to "ARRAY", "items" to mapOf("type" to "STRING"))))
 		val result =
 			call(
-				"입력 주제에 의미상 관련된 후보 중 중요한 단어를 10~20개 고르세요. 실제 관련 후보가 적다면 그 개수만 반환하세요. 후보에 없는 ID를 만들지 마세요. 무의미한 입력은 빈 배열을 반환하세요.",
+				"입력 주제로 아이디어를 낼 때 재료가 될 후보 단어를 10~20개 고르세요. 직접 관련된 단어를 먼저 고르고, 부족하면 주제와 엮어 새로운 발상을 만들 수 있는 단어로 10개 이상 채우세요. 후보에 없는 ID를 만들지 마세요. 무의미한 입력은 빈 배열을 반환하세요.",
 				mapOf("input" to input, "candidates" to candidates),
 				schema,
 				matchTimeout,

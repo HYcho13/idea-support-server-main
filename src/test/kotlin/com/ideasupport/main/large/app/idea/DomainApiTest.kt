@@ -104,8 +104,8 @@ class DomainApiTest : MySqlApiTestSupport() {
 	@Test fun `깨끗한 데이터베이스에서는 시드 개수와 빈 피드를 예측할 수 있다`() {
 		val (token, _) = member()
 		val items = request("GET", "/app/categories", token = token)["items"]
-		assertEquals(listOf(178, 198, 200), items.map { it["wordCount"].asInt() }.sorted())
-		assertEquals(568, jdbc.queryForObject("SELECT COUNT(*) FROM words", Int::class.java))
+		assertEquals(listOf(301, 304, 334), items.map { it["wordCount"].asInt() }.sorted())
+		assertEquals(930, jdbc.queryForObject("SELECT COUNT(*) FROM words", Int::class.java))
 		val feed = request("GET", "/app/posts", token = token)
 		assertTrue(feed["items"].isEmpty)
 		assertTrue(feed["nextCursor"].isNull)
