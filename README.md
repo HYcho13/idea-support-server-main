@@ -152,3 +152,11 @@ Cloud Build 파일을 사용하려면 `_CONTAINER_IMAGE` 치환값이 필요합�
 - **부하 테스트 문서화**: Locust 부하 테스트 결과를 정리했습니다.
 - **CI 보완**: `main` 대상 Pull Request에서도 필수 Lint and Test 검사가 실행되도록 배포 워크플로 조건을 정리했습니다.
 - 기능 구현 후 Kotlin 컴파일, 소규모 테스트와 코드 스타일 검사를 수행했습니다.
+
+### 테스트한 내용
+
+- **백엔드 자동 테스트**: `compileKotlin`·`compileTestKotlin` 컴파일, `smallTest` 154개, `ktlintCheck`를 실행해 모두 통과하는 것을 확인했습니다.
+- **AI 결과 5초 이내 테스트**: Gemini 모드의 `POST /team3/app/ideas/stream`을 Chrome DevTools Network로 5회 측정했습니다. 5회 모두 HTTP 200이었고 평균 1.38초·최대 1.51초로 5초 이내 목표를 달성했습니다.
+- **AI 결과 10초 이내 테스트**: 품질 우선 설정에서 같은 스트리밍 API를 5회 다시 측정했습니다. 5회 모두 HTTP 200·10초 이내였고 평균 5.46초·최대 6.15초였습니다.
+- **Locust 부하 테스트**: 로그인 후 카테고리 조회와 단어 3개 추출 시나리오를 10명·30명 사용자로 각각 2분간 실행했습니다. 10명은 4.98 RPS·95%ile 26ms, 30명은 15.23 RPS·95%ile 21ms였으며 두 테스트 모두 실패 0건이었습니다.
+- **CI 확인**: GitHub Actions의 프론트 테스트와 백엔드 Lint and Test 결과를 확인하고 실패 0건을 확인했습니다.
