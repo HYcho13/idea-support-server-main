@@ -17,17 +17,19 @@
 - **Gemini 키 관리자 API** (`PUT /admin/ai-key`): 서버 환경변수 없이 키를 AES-GCM으로 암호화해 DB에 저장하고, 재시작 없이 Gemini로 전환. 자세한 내용은 [Gemini 연결 안내](docs/GEMINI_SETUP.md)
 - 링크 공유 HTML, 최신순·인기순 피드, 반응
 - 회원가입·로그인·토큰 갱신(웹·앱은 게스트 계정 자동 생성)
-- MySQL 스키마·단어 자동 적재(Liquibase db/v1~v6), Swagger, 공통 오류
+- MySQL 스키마·단어 자동 적재(Liquibase db/v1~v8), Swagger, 공통 오류
 
 ### 단어 풀
 
-카테고리별 단어는 음식 개발 334개, 프로그램 개발 304개, 공모전 주제선정 301개, 총 939개 연결입니다(기본 시드 + 표준국어대사전 검수 127개 + 일상 단어 363개, `data/curated/approved.csv`).
+카테고리별 단어는 음식 개발 334개, 프로그램 개발 304개, 공모전 주제선정 301개, 단어 930개입니다(기본 시드 + 표준국어대사전 검수 127개 + 일상 단어 362개, `data/curated/approved.csv`, db/v8). 단어 하나가 여러 카테고리에 연결될 수 있어 카테고리 합계가 단어 수보다 큽니다.
+
+분야를 직접 입력하면 AI가 관련 단어를 10~20개 고르고, 10개보다 적으면 주제별로 고정된 순서의 보충 단어로 채워 "10개 미만" 오류가 나지 않습니다.
 사전 후보 수집은 Actions에서 수동 실행합니다.
 
 | 워크플로 | 출처 | Secret | 결과 |
 |---|---|---|---|
 | `stdict-words.yaml` | 표준국어대사전 | `STDICT_API_KEY` | `data/stdict/candidates.csv` |
-| `krdict-words.yaml` | 한국어기초사전 (초급·중급, 대표 뜻, 한자어 제외) | `KRDICT_API_KEY` | `data/krdict/candidates.csv` |
+| `krdict-words.yaml` | 한국어기초사전 (초급·중급, 대표 뜻, 한자어 제외) | `KRDICT_API_KEY` | `data/krdict/candidates.csv` (사이트 접속 시간 초과로 수집은 보류, 적재된 단어 없음) |
 
 후보는 사람이 검수해 `approved.csv`에 넣고 `python3 scripts/stdict_words.py sql`로 Liquibase 시드를 만듭니다.
 
