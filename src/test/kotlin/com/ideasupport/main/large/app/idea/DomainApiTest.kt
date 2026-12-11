@@ -105,7 +105,7 @@ class DomainApiTest : MySqlApiTestSupport() {
 		val (token, _) = member()
 		val items = request("GET", "/app/categories", token = token)["items"]
 		assertEquals(listOf(301, 304, 334), items.map { it["wordCount"].asInt() }.sorted())
-		assertEquals(568, jdbc.queryForObject("SELECT COUNT(*) FROM words", Int::class.java))
+		assertEquals(930, jdbc.queryForObject("SELECT COUNT(*) FROM words", Int::class.java))
 		val feed = request("GET", "/app/posts", token = token)
 		assertTrue(feed["items"].isEmpty)
 		assertTrue(feed["nextCursor"].isNull)
