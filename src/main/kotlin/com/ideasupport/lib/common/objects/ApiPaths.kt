@@ -45,6 +45,7 @@ object ApiPaths {
 	const val RECOMBINE_IDEA_STREAM = "$RECOMBINE_IDEA/stream"
 	const val IDEA_RECIPE = "$IDEA/recipe"
 	const val IDEA_GUIDE = "$IDEA/guide"
+	const val IDEA_NAMES = "$IDEA/names"
 	const val SHARES = "$APP/shares"
 	const val POSTS = "$APP/posts"
 	const val POST_REACTION = "$POSTS/{id}/reaction"

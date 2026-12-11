@@ -1,5 +1,6 @@
 package com.ideasupport.infra.ai
 import com.ideasupport.core.dto.app.idea.GeneratedIdeaDto
+import com.ideasupport.core.dto.app.idea.GeneratedIdeaNamesDto
 import com.ideasupport.core.dto.app.recipe.GeneratedRecipeDto
 import com.ideasupport.core.dto.app.word.WordOutDto
 import com.ideasupport.core.dto.app.guide.GeneratedGuideDto
@@ -39,6 +40,14 @@ interface AiClient {
 		content: String,
 		kind: String,
 	): GeneratedGuideDto
+
+	fun generateNames(
+		title: String,
+		content: String,
+		words: List<String>,
+		tone: String,
+		variation: Int,
+	): GeneratedIdeaNamesDto
 
 	fun selectWords(
 		input: String,

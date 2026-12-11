@@ -18,6 +18,7 @@ class IdeaService(
 	private val coordinator: GenerationCoordinatorComponent,
 	private val limits: RequestLimitComponent,
 	private val policy: ContentPolicyComponent,
+	private val nameGeneration: IdeaNameGenerationComponent,
 ) {
 	fun get(id: String) = GetIdeaOutDto(storage.output(storage.get(id)))
 
@@ -114,6 +115,18 @@ class IdeaService(
 				categoryLabel = original.categoryLabel,
 			)
 		return CreateIdeaOutDto(storage.output(result), false)
+	}
+
+	fun names(
+		id: String,
+		input: CreateIdeaNamesInDto,
+	): CreateIdeaNamesOutDto {
+		val user = identity.current()
+		val idea = storage.get(id)
+		val words = storage.wordEntities(id).map { it.text }
+		limits.check("generation", user.idx!!)
+		val names = nameGeneration.generate(idea.title, idea.content, words, input.tone, input.variation)
+		return CreateIdeaNamesOutDto(input.tone, names, nameGeneration.source)
 	}
 
 	private fun generate(

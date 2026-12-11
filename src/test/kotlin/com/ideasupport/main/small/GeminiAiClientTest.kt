@@ -77,6 +77,12 @@ class GeminiAiClientTest {
 		assertEquals("제목", generate().title)
 	}
 
+	@Test fun `이름 만들기는 구조화된 후보 배열을 해석한다`() {
+		respond(body = envelope("""{"names":["감자몽","노을 소풍","캠핑콩"]}"""))
+		val result = client().generateNames("제목", "설명", listOf("감자", "캠핑", "노을"), "cute", 1)
+		assertEquals(listOf("감자몽", "노을 소풍", "캠핑콩"), result.names)
+	}
+
 	@TestFactory fun `제공자 HTTP 오류는 고정된 도메인 오류로 변환된다`() =
 		listOf(429 to 1107, 401 to 1109, 500 to 1109).map { (status, error) ->
 			dynamicTest("HTTP $status") {

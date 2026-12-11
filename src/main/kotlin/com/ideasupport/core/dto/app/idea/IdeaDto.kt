@@ -22,3 +22,12 @@ data class GetIdeaOutDto(val idea: IdeaOutDto)
 data class CreateIdeaOutDto(val idea: IdeaOutDto, val cached: Boolean)
 
 data class GeneratedIdeaDto(val title: String, val content: String)
+
+data class CreateIdeaNamesInDto(
+	@field:Pattern(regexp = "base|cute|hip|premium") val tone: String = "base",
+	@field:Min(0) @field:Max(10000) val variation: Int = 0,
+)
+
+data class CreateIdeaNamesOutDto(val tone: String, val names: List<String>, val source: String)
+
+data class GeneratedIdeaNamesDto(val names: List<String>)

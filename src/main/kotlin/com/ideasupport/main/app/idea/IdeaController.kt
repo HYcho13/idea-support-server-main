@@ -53,6 +53,17 @@ class IdeaController(private val service: IdeaService, private val mapper: Objec
 	) = ResponseEntity.status(201).body(service.recombine(id))
 
 	@Api(
+		path = ApiPaths.IDEA_NAMES,
+		method = RequestMethod.POST,
+		summary = "아이디어 이름 만들기",
+		description = "선택한 분위기로 신조어·메뉴명·상품명 후보를 3~5개 생성합니다.",
+	)
+	fun names(
+		@PathVariable id: String,
+		@Valid @RequestBody input: CreateIdeaNamesInDto,
+	) = service.names(id, input)
+
+	@Api(
 		path = ApiPaths.IDEAS_STREAM,
 		method = RequestMethod.POST,
 		summary = "아이디어 생성 (스트리밍)",
