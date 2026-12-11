@@ -50,6 +50,39 @@ class IdeaService(
 		return CreateIdeaOutDto(storage.output(result), !created)
 	}
 
+	fun createCollision(
+		input: CreateCollisionIdeaInDto,
+		onPartial: ((String, String) -> Unit)? = null,
+	): CreateIdeaOutDto {
+		val user = identity.current()
+		policy.requireInput(input.categoryIds.distinct().size == 3)
+		val selectedCategories = input.categoryIds.map(category::get)
+		val words = word.validateAcross(input.categoryIds, input.wordIds)
+		val direction = policy.normalize(input.direction)
+		policy.requireInput(direction.length <= 200)
+		policy.check(direction)
+		val categoryLabel = selectedCategories.joinToString(" × ") { it.name }
+		val key = generation.key("collision:${input.categoryIds.joinToString(",")}", input.wordIds, direction)
+		storage.cached(key)?.let { return CreateIdeaOutDto(storage.output(it), true) }
+		var created = false
+		val result =
+			coordinator.execute("idea:$key") {
+				storage.cached(key) ?: run {
+					limits.check("generation", user.idx!!)
+					val generated = generate(categoryLabel, words.map { it.text }, direction, null, onPartial)
+					try {
+						storage.save(
+							input.categoryIds.first(), key, direction, generation.source, generated, words, null,
+							mode = "collision", categoryIds = input.categoryIds, categoryLabel = categoryLabel,
+						).also { created = true }
+					} catch (ex: DataIntegrityViolationException) {
+						storage.cached(key) ?: throw ex
+					}
+				}
+			}
+		return CreateIdeaOutDto(storage.output(result), !created)
+	}
+
 	fun recombine(
 		id: String,
 		onPartial: ((String, String) -> Unit)? = null,
@@ -57,10 +90,10 @@ class IdeaService(
 		val user = identity.current()
 		val original = storage.get(id)
 		val words = storage.wordEntities(id)
-		val selectedCategory = category.get(original.categoryId)
+		val categoryLabel = if (original.mode == "collision") original.categoryLabel else category.get(original.categoryId).name
 		limits.check("generation", user.idx!!)
 		val variation = UUID.randomUUID().toString()
-		val generated = generate(selectedCategory.name, words.map { it.text }, original.direction, variation, onPartial)
+		val generated = generate(categoryLabel, words.map { it.text }, original.direction, variation, onPartial)
 		val result =
 			storage.save(
 				original.categoryId,
@@ -76,6 +109,9 @@ class IdeaService(
 				generated,
 				words,
 				id,
+				mode = original.mode,
+				categoryIds = original.categoryIds.split(',').filter { it.isNotBlank() },
+				categoryLabel = original.categoryLabel,
 			)
 		return CreateIdeaOutDto(storage.output(result), false)
 	}
