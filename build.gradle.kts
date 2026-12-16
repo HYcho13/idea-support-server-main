@@ -123,6 +123,11 @@ tasks.withType<Test>().configureEach {
 						"TEST RESULT: ${result.resultType} | total=${result.testCount} passed=${result.successfulTestCount} failed=${result.failedTestCount} skipped=${result.skippedTestCount}",
 					)
 					logger.lifecycle("HTML report: ${reports.html.outputLocation.get().asFile}")
+					// CI 러너의 파일은 작업이 끝나면 지워지므로, 워크플로가 같은 리포트를 Artifacts로 올린다.
+					System.getenv("GITHUB_RUN_ID")?.let { runId ->
+						val repo = System.getenv("GITHUB_REPOSITORY")
+						logger.lifecycle("HTML report download (after the job): https://github.com/$repo/actions/runs/$runId#artifacts -> test-reports")
+					}
 				}
 			}
 		},
