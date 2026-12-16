@@ -181,7 +181,7 @@ jobs:
           curl --silent --show-error --fail-with-body --max-time 1800 \
             --header "Authorization: Bearer $DEPLOY_TOKEN" \
             --header 'Content-Type: application/json' \
-            --data-binary @request.json "$DEPLOY_URL" > deployment-result.json
+            --data-binary @request.json "$DEPLOY_URL" > deployment-result.json || { echo "::error::수업 배포 서버 응답: $(head -c 2000 deployment-result.json)"; exit 1; }
           jq -e '.status == "deployed" or .status == "unchanged"' deployment-result.json
           base="https://daelim.minq.live/$REGISTRY_NAMESPACE"
           curl --silent --show-error --fail "$base/common/health" | jq -e '.status == "ok" and .database == "up"'
