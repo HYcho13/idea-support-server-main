@@ -3,7 +3,7 @@
 아이디어 보조 서비스의 Kotlin / Spring Boot / MySQL 백엔드입니다. 웹 화면([HYcho13/idea-assist-demo](https://github.com/HYcho13/idea-assist-demo))을 함께 빌드해 같은 주소에서 제공하고, Android 앱도 같은 API를 씁니다.
 기존 자체 회원·JWT 인증을 사용하며, 기능별 Controller → Service → Component 구조로 구현했습니다.
 
-- **시연 주소 (main 빌드):** https://daelim.minq.live/team3/ · 상태 확인 `/team3/common/health` (`aiMode`가 gemini면 실제 AI)
+- **시연 주소 (dev):** https://daelim.minq.live/team3/ · 상태 확인 `/team3/common/health` (`aiMode`가 gemini면 실제 AI)
 - **수업 k8s (main):** k8s.minq.live, 네임스페이스 `team3`, Argo CD 앱 `classroom-team3`
 
 ## 구현한 기능 (2026-12-11 기준)
@@ -44,14 +44,14 @@
 
 ## 배포
 
-| | dev | main (시연 + 수업 k8s) |
+| | dev (시연) | main (수업 k8s) |
 |---|---|---|
 | 시작 | dev에 병합 | dev→main PR 병합 (보호 규칙: PR + Lint and Test) |
 | 워크플로 | `dev-registry.yaml` | `deploy.yaml` |
-| 이미지 | `docker.minq.live/team3/idea-support-server` (`latest`) | 같은 저장소, `main`·`main-<SHA>` 태그, 웹 화면 포함 |
-| 반영 | 테스트와 이미지 업로드만 (변수 `DEPLOY_SITE_FROM_DEV=true`면 시연 서버에도 배포) | 수업 배포 서버 `_cd/team3`(daelim.minq.live/team3) + `deploy-team3` 브랜치 → Argo CD |
-| 배포 후 | | health·CORS 점검, Gemini 키 자동 등록, Argo CD Synced/Healthy |
-| AI | | 시연 서버: Gemini (관리자 API로 등록) · k8s: `spring.yaml`의 `AI_MODE=mock` |
+| 이미지 | `docker.minq.live/team3/idea-support-server` | 같은 저장소, `main`·`main-<SHA>` 태그, 웹 화면 포함 |
+| 반영 | 수업 배포 서버 `_cd/team3`(`dev-<SHA>` 이미지만 받음), 웹 화면 함께 포함 | 태그를 `deploy-team3` 브랜치에 기록 → Argo CD |
+| 배포 후 | health·CORS 점검, Gemini 키 자동 등록 | Argo CD Synced/Healthy |
+| AI | Gemini (관리자 API로 등록) | `spring.yaml`의 `AI_MODE=mock` |
 
 Actions Summary에 테스트 결과 표가 나옵니다. 부하 테스트 결과는 [docs/LOAD_TEST.md](docs/LOAD_TEST.md).
 

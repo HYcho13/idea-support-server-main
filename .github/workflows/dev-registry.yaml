@@ -119,9 +119,7 @@ jobs:
         shell: bash
         run: |
           printf '### Dev image\n\nLatest: `%s/%s/idea-support-server:latest`\n\nCommit: `%s`\n' "$REGISTRY_HOST" "$REGISTRY_NAMESPACE" "$CONTAINER_IMAGE" >> "$GITHUB_STEP_SUMMARY"
-      # 2026-12-16부터 시연 서버는 main이 배포한다(deploy.yaml). dev는 이미지만 올리고, 다시 dev로 배포하려면 저장소 변수 DEPLOY_SITE_FROM_DEV=true.
       - name: Deploy team app and check health
-        if: vars.DEPLOY_SITE_FROM_DEV == 'true'
         env:
           DEPLOY_URL: ${{ vars.DEV_DEPLOY_URL }}
           DEPLOY_TOKEN: ${{ secrets.DEV_DEPLOY_TOKEN }}
@@ -148,7 +146,6 @@ jobs:
           printf '\n### Lightsail deployment\n\nApp: https://daelim.minq.live/%s/\n\nHealth: https://daelim.minq.live/%s/common/health\n\n' "$prefix" "$prefix" >> "$GITHUB_STEP_SUMMARY"
           jq -r '"Result: " + .status + "\n\nDigest: `" + .image + "`"' deployment-result.json >> "$GITHUB_STEP_SUMMARY"
       - name: Register Gemini key on the deployed server
-        if: vars.DEPLOY_SITE_FROM_DEV == 'true'
         env:
           AI_ADMIN_TOKEN: ${{ secrets.AI_ADMIN_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
