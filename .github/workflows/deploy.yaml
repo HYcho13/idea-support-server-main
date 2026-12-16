@@ -100,6 +100,37 @@ jobs:
       - name: Grant execute permission for Gradlew
         run: chmod +x ./gradlew
 
+      # 시연 서버(daelim.minq.live/team3)도 main 이미지를 쓰므로, dev와 똑같이 팀 화면을 이미지에 넣는다.
+      - name: Check out team frontend
+        uses: actions/checkout@v4
+        with:
+          repository: HYcho13/idea-assist-demo
+          ref: ${{ vars.FRONTEND_REF || 'master' }}
+          path: frontend
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Test and bundle team frontend
+        run: |
+          bash scripts/build-frontend.sh frontend
+          printf '### Frontend\n\nBundled `HYcho13/idea-assist-demo@%s` into the main image.\n\n' "$(git -C frontend rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          rm -rf frontend
+
+      - name: Add AI admin token hash to the image (hash only, never the token)
+        env:
+          AI_ADMIN_TOKEN: ${{ secrets.AI_ADMIN_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$AI_ADMIN_TOKEN" ]]; then
+            printf '%s' "$AI_ADMIN_TOKEN" | sha256sum | cut -d' ' -f1 > src/main/resources/ai-admin-token.sha256
+            echo "AI admin token hash added."
+          else
+            echo "::warning::AI_ADMIN_TOKEN secret이 없어 Gemini 키 등록 API가 꺼진 채로 배포됩니다."
+          fi
+
       - name: Build and Push Image with Jib
         env:
           REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
@@ -123,3 +154,61 @@ jobs:
           git commit -m "deploy(team3): image ${GITHUB_SHA::7}"
           # main의 이번 커밋 + 이미지 태그 커밋을 deploy-team3에 덮어쓴다 (main 보호 규칙과 무관).
           git push --force origin "HEAD:refs/heads/${GITOPS_BRANCH}"
+
+  # 2026-12-16: 시연 서버 daelim.minq.live/team3 에는 dev가 아니라 main 이미지를 올린다 (교수님 안내).
+  # 수업 배포 서버(_cd)와 Gemini 키는 dev 환경의 값을 그대로 쓴다.
+  deploy_site:
+    name: Deploy main to daelim.minq.live/team3
+    needs: build_and_push
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: dev
+    env:
+      REGISTRY_NAMESPACE: team3
+      CONTAINER_IMAGE: docker.minq.live/team3/idea-support-server:main-${{ github.sha }}
+    steps:
+      - name: Deploy main image and check health
+        env:
+          DEPLOY_URL: ${{ vars.DEV_DEPLOY_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEV_DEPLOY_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_URL" == "https://daelim.minq.live/_cd/$REGISTRY_NAMESPACE" ]] || { echo "::error::dev 환경 변수 DEV_DEPLOY_URL을 이 job에서 읽지 못했습니다 (환경 dev의 배포 브랜치 제한에 main 추가 필요)"; exit 1; }
+          test -n "$DEPLOY_TOKEN"
+          jq -n --arg image "$CONTAINER_IMAGE" --arg revision "$GITHUB_SHA" '{image:$image,revision:$revision}' > request.json
+          curl --silent --show-error --fail-with-body --max-time 1800 \
+            --header "Authorization: Bearer $DEPLOY_TOKEN" \
+            --header 'Content-Type: application/json' \
+            --data-binary @request.json "$DEPLOY_URL" > deployment-result.json
+          jq -e '.status == "deployed" or .status == "unchanged"' deployment-result.json
+          base="https://daelim.minq.live/$REGISTRY_NAMESPACE"
+          curl --silent --show-error --fail "$base/common/health" | jq -e '.status == "ok" and .database == "up"'
+          curl --silent --show-error --fail "$base/" | grep -c '<div id="root">' > /dev/null
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST \
+            --header 'Origin: https://daelim.minq.live' --header 'Content-Type: application/json' \
+            --data '{"id":"deploy-cors-check","pw":"not-a-real-password"}' "$base/app/user/login")
+          if [[ "$status" == 403 || "$status" == 5* ]]; then echo "::error::배포 주소의 POST가 $status 로 막힘 (CORS 확인)"; exit 1; fi
+          printf '### Site deployment (main)\n\nApp: %s/\n\nImage: `%s`\n\n' "$base" "$CONTAINER_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '"Result: " + .status + "\n\nDigest: `" + .image + "`"' deployment-result.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Register Gemini key on the deployed server
+        env:
+          AI_ADMIN_TOKEN: ${{ secrets.AI_ADMIN_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://daelim.minq.live/$REGISTRY_NAMESPACE"
+          if [[ -z "$AI_ADMIN_TOKEN" || -z "$GEMINI_API_KEY" ]]; then
+            echo "::warning::AI_ADMIN_TOKEN 또는 GEMINI_API_KEY secret이 없어 시연 서버는 mock 모드로 남습니다."
+            exit 0
+          fi
+          jq -n --arg key "$GEMINI_API_KEY" '{key:$key}' | curl --silent --show-error --fail-with-body --max-time 30 -X PUT \
+            --header "X-Admin-Token: $AI_ADMIN_TOKEN" --header 'Content-Type: application/json' \
+            --data-binary @- "$base/admin/ai-key" > ai-key-status.json
+          jq -e '.configured == true and .aiMode == "gemini"' ai-key-status.json > /dev/null
+          curl --silent --show-error --fail "$base/common/health" | jq -e '.aiMode == "gemini"' > /dev/null
+          printf '\n### Gemini key\n\nRegistered (source: %s). Health aiMode: gemini.\n' "$(jq -r .source ai-key-status.json)" >> "$GITHUB_STEP_SUMMARY"
+          rm -f ai-key-status.json
