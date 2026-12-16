@@ -52,4 +52,26 @@ class WordComponentTest {
 	@Test fun `풀이 부족하면 도메인 오류를 반환한다`() {
 		assertEquals(1104, assertThrows(ServerErrorException::class.java) { component.draw(pool.take(2), emptyList(), emptyList()) }.errorCode)
 	}
+
+	@Test fun `충돌 조합은 서로 다른 세 카테고리에서 하나씩 뽑는다`() {
+		val categoryPools =
+			mapOf(
+				"food" to listOf(WordEntity(id = "f1", text = "감자"), WordEntity(id = "f2", text = "김치")),
+				"program" to listOf(WordEntity(id = "p1", text = "지도"), WordEntity(id = "p2", text = "알림")),
+				"contest" to listOf(WordEntity(id = "c1", text = "환경"), WordEntity(id = "c2", text = "안전")),
+			)
+		categoryPools.forEach { (id, words) -> `when`(repository.findCategoryWords(id)).thenReturn(words) }
+		val result = component.drawAcross(categoryPools.keys.toList(), emptyMap(), emptyList())
+		assertEquals(categoryPools.keys.toList(), result.map { it.first })
+		assertTrue(result.all { (categoryId, word) -> word in categoryPools.getValue(categoryId) })
+		assertEquals(3, result.map { it.second.id }.distinct().size)
+	}
+
+	@Test fun `충돌 조합은 고정한 카테고리의 단어와 자리를 유지한다`() {
+		val fixed = WordEntity(id = "p1", text = "지도")
+		`when`(repository.findCategoryWords("food")).thenReturn(listOf(WordEntity(id = "f1", text = "감자")))
+		`when`(repository.findCategoryWords("contest")).thenReturn(listOf(WordEntity(id = "c1", text = "환경")))
+		val result = component.drawAcross(listOf("food", "program", "contest"), mapOf("program" to fixed), emptyList())
+		assertEquals("program" to fixed, result[1])
+	}
 }

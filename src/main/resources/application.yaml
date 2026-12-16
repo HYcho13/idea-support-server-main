@@ -38,7 +38,7 @@ app:
     model: ${AI_MODEL:gemini-3.5-flash-lite}
     # auto: 모델에 맞춰 생각 단계를 가장 짧게 (응답 속도 우선)
     thinking-level: ${AI_THINKING_LEVEL:auto}
-    idea-timeout-seconds: ${AI_IDEA_TIMEOUT_SECONDS:5}
+    idea-timeout-seconds: ${AI_IDEA_TIMEOUT_SECONDS:10}
     recipe-timeout-seconds: ${AI_RECIPE_TIMEOUT_SECONDS:20}
     match-timeout-seconds: ${AI_MATCH_TIMEOUT_SECONDS:15}
     max-concurrent: ${AI_MAX_CONCURRENT:4}

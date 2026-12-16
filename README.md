@@ -17,17 +17,19 @@
 - **Gemini 키 관리자 API** (`PUT /admin/ai-key`): 서버 환경변수 없이 키를 AES-GCM으로 암호화해 DB에 저장하고, 재시작 없이 Gemini로 전환. 자세한 내용은 [Gemini 연결 안내](docs/GEMINI_SETUP.md)
 - 링크 공유 HTML, 최신순·인기순 피드, 반응
 - 회원가입·로그인·토큰 갱신(웹·앱은 게스트 계정 자동 생성)
-- MySQL 스키마·단어 자동 적재(Liquibase db/v1~v6), Swagger, 공통 오류
+- MySQL 스키마·단어 자동 적재(Liquibase db/v1~v8), Swagger, 공통 오류
 
 ### 단어 풀
 
-카테고리별 단어는 음식 개발 178개, 프로그램 개발 198개, 공모전 주제선정 200개, 총 576개 연결입니다(기본 시드 + 표준국어대사전에서 검수한 127개).
+카테고리별 단어는 음식 개발 334개, 프로그램 개발 304개, 공모전 주제선정 301개, 단어 930개입니다(기본 시드 + 표준국어대사전 검수 127개 + 일상 단어 362개, `data/curated/approved.csv`, db/v8). 단어 하나가 여러 카테고리에 연결될 수 있어 카테고리 합계가 단어 수보다 큽니다.
+
+분야를 직접 입력하면 AI가 관련 단어를 10~20개 고르고, 10개보다 적으면 주제별로 고정된 순서의 보충 단어로 채워 "10개 미만" 오류가 나지 않습니다.
 사전 후보 수집은 Actions에서 수동 실행합니다.
 
 | 워크플로 | 출처 | Secret | 결과 |
 |---|---|---|---|
 | `stdict-words.yaml` | 표준국어대사전 | `STDICT_API_KEY` | `data/stdict/candidates.csv` |
-| `krdict-words.yaml` | 한국어기초사전 (초급·중급, 대표 뜻, 한자어 제외) | `KRDICT_API_KEY` | `data/krdict/candidates.csv` |
+| `krdict-words.yaml` | 한국어기초사전 (초급·중급, 대표 뜻, 한자어 제외) | `KRDICT_API_KEY` | `data/krdict/candidates.csv` (사이트 접속 시간 초과로 수집은 보류, 적재된 단어 없음) |
 
 후보는 사람이 검수해 `approved.csv`에 넣고 `python3 scripts/stdict_words.py sql`로 Liquibase 시드를 만듭니다.
 
@@ -36,8 +38,8 @@
 | 항목 | 값 |
 |---|---|
 | 기본 모델 | `gemini-3.5-flash-lite` (`AI_MODEL`) |
-| 생각 단계 | `auto` → low (`AI_THINKING_LEVEL`) |
-| 아이디어 시간 제한 | 5초 (`AI_IDEA_TIMEOUT_SECONDS`), 가이드 20초 |
+| 생각 단계 | `auto` → high (`AI_THINKING_LEVEL`) |
+| 아이디어 시간 제한 | 10초 (`AI_IDEA_TIMEOUT_SECONDS`), 가이드 20초 |
 | 키가 없거나 실패할 때 | mock 모드로 `시연 예시` 문장 |
 
 ## 배포
@@ -143,3 +145,20 @@ Cloud Build 파일을 사용하려면 `_CONTAINER_IMAGE` 치환값이 필요합�
 - API 변경 시 `docs/API_SPEC.md`·Swagger·`docs/student-guide`의 흐름 안내, DB 변경 시 `docs/schema/idea-support.dbml`과 온라인 ERD를 함께 갱신합니다. 구성 변경은 `docs/BACKEND_PLAN.md`, 작업 결과는 `docs/WORK_LOG.md`에 기록합니다.
 
 실제 `.env`는 Git과 JAR에서 제외합니다. 실행 파일만 옮길 때는 환경변수로 설정하거나 프로젝트의 resources 환경 파일 경로를 유지합니다. 키 발급·실제 연결 결과는 [Gemini 연결 안내](docs/GEMINI_SETUP.md)를 참고합니다.
+
+## sooyeon0o0 작업 내용
+
+- **충돌 조합 모드 API**: 충돌 단어 조합 조회와 아이디어 생성 흐름을 추가하고, 모드 저장을 위한 DB 변경 및 서비스·컴포넌트 테스트를 구현했습니다.
+- **이름 만들기 API**: `POST /app/ideas/{id}/names` 엔드포인트와 담백함·귀여움·힙함·고급스러움 분위기별 Gemini/mock 이름 생성을 추가했습니다. 후보 개수·길이·중복·유해 콘텐츠 검증과 재생성 variation도 포함했습니다.
+- **AI 결과 10초 이내 테스트**: Chrome DevTools Network에서 `POST /team3/app/ideas/stream`을 5회 직접 측정했습니다. 5회 모두 HTTP 200·10초 이내였으며, 평균 5.46초·최대 6.15초로 목표 달성을 확인하고 결과를 문서화했습니다.
+- **부하 테스트 문서화**: Locust 부하 테스트 결과를 정리했습니다.
+- **CI 보완**: `main` 대상 Pull Request에서도 필수 Lint and Test 검사가 실행되도록 배포 워크플로 조건을 정리했습니다.
+- 기능 구현 후 Kotlin 컴파일, 소규모 테스트와 코드 스타일 검사를 수행했습니다.
+
+### 테스트한 내용
+
+- **백엔드 자동 테스트**: `compileKotlin`·`compileTestKotlin` 컴파일, `smallTest` 154개, `ktlintCheck`를 실행해 모두 통과하는 것을 확인했습니다.
+- **AI 결과 5초 이내 테스트**: Gemini 모드의 `POST /team3/app/ideas/stream`을 Chrome DevTools Network로 5회 측정했습니다. 5회 모두 HTTP 200이었고 평균 1.38초·최대 1.51초로 5초 이내 목표를 달성했습니다.
+- **AI 결과 10초 이내 테스트**: 품질 우선 설정에서 같은 스트리밍 API를 5회 다시 측정했습니다. 5회 모두 HTTP 200·10초 이내였고 평균 5.46초·최대 6.15초였습니다.
+- **Locust 부하 테스트**: 로그인 후 카테고리 조회와 단어 3개 추출 시나리오를 10명·30명 사용자로 각각 2분간 실행했습니다. 10명은 4.98 RPS·95%ile 26ms, 30명은 15.23 RPS·95%ile 21ms였으며 두 테스트 모두 실패 0건이었습니다.
+- **CI 확인**: GitHub Actions의 프론트 테스트와 백엔드 Lint and Test 결과를 확인하고 실패 0건을 확인했습니다.

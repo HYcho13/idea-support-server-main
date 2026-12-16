@@ -77,6 +77,12 @@ class GeminiAiClientTest {
 		assertEquals("제목", generate().title)
 	}
 
+	@Test fun `이름 만들기는 구조화된 후보 배열을 해석한다`() {
+		respond(body = envelope("""{"names":["감자몽","노을 소풍","캠핑콩"]}"""))
+		val result = client().generateNames("제목", "설명", listOf("감자", "캠핑", "노을"), "cute", 1)
+		assertEquals(listOf("감자몽", "노을 소풍", "캠핑콩"), result.names)
+	}
+
 	@TestFactory fun `제공자 HTTP 오류는 고정된 도메인 오류로 변환된다`() =
 		listOf(429 to 1107, 401 to 1109, 500 to 1109).map { (status, error) ->
 			dynamicTest("HTTP $status") {
@@ -120,12 +126,12 @@ class GeminiAiClientTest {
 		generate(client(model = "gemini-3.8-flash"))
 		val captor = org.mockito.kotlin.argumentCaptor<java.net.http.HttpRequest>()
 		verify(transport).send(captor.capture())
-		assertEquals("low", sentBody(captor.firstValue).path("generationConfig").path("thinkingConfig").path("thinkingLevel").asText())
+		assertEquals("high", sentBody(captor.firstValue).path("generationConfig").path("thinkingConfig").path("thinkingLevel").asText())
 	}
 
 	@Test fun `모델 세대에 맞는 생각 설정을 고른다`() {
-		assertEquals(mapOf("thinkingLevel" to "low"), client(model = "gemini-3.8-flash").thinkingConfig())
-		assertEquals(mapOf("thinkingLevel" to "low"), client(model = "gemini-3.5-flash-lite").thinkingConfig())
+		assertEquals(mapOf("thinkingLevel" to "high"), client(model = "gemini-3.8-flash").thinkingConfig())
+		assertEquals(mapOf("thinkingLevel" to "high"), client(model = "gemini-3.5-flash-lite").thinkingConfig())
 		assertEquals(mapOf("thinkingLevel" to "high"), client(model = "gemini-3.8-flash", thinking = "high").thinkingConfig())
 		assertEquals(mapOf("thinkingBudget" to 0), client(model = "gemini-2.5-flash").thinkingConfig())
 		assertNull(client(model = "gemini-2.5-pro").thinkingConfig())

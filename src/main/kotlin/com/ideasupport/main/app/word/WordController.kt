@@ -17,6 +17,16 @@ class WordController(private val service: WordService) {
 	) = service.draw(input)
 
 	@Api(
+		path = ApiPaths.DRAW_COLLISION_WORDS,
+		method = RequestMethod.POST,
+		summary = "충돌 조합 단어 3개 추출",
+		description = "서로 다른 카테고리 3개에서 단어를 하나씩 뽑고 최대 2개 단어를 고정합니다.",
+	)
+	fun drawCollision(
+		@Valid @RequestBody input: DrawCollisionWordsInDto,
+	) = service.drawCollision(input)
+
+	@Api(
 		path = ApiPaths.MY_WORDS,
 		method = RequestMethod.POST,
 		summary = "내 단어 추가",

@@ -26,6 +26,38 @@ class WordComponent(private val words: WordRepository, private val policy: Conte
 		return ids.map { found.getValue(it) }
 	}
 
+	fun validateAcross(
+		categoryIds: List<String>,
+		ids: List<String>,
+	): List<WordEntity> {
+		policy.requireInput(categoryIds.size == 3 && categoryIds.distinct().size == 3)
+		policy.requireInput(ids.size == 3 && ids.distinct().size == 3)
+		return categoryIds.zip(ids).map { (categoryId, wordId) ->
+			validate(categoryId, listOf(wordId), required = 1).single()
+		}
+	}
+
+	fun drawAcross(
+		categoryIds: List<String>,
+		locked: Map<String, WordEntity>,
+		previous: List<String>,
+	): List<Pair<String, WordEntity>> {
+		val selected = mutableSetOf<String>()
+		return categoryIds.map { categoryId ->
+			val word =
+				locked[categoryId] ?: run {
+					val candidates = inCategory(categoryId).filter { it.id !in selected }
+					val preferred = candidates.filter { it.id !in previous }.shuffled()
+					val fallback = candidates.filter { it.id in previous }.shuffled()
+					(preferred + fallback).firstOrNull()
+						?: throw ServerErrorException(INTERNAL_ERROR_CODE.WORDS_INSUFFICIENT)
+				}
+			policy.requireInput(word.id !in selected)
+			selected += word.id
+			categoryId to word
+		}
+	}
+
 	fun draw(
 		pool: List<WordEntity>,
 		locked: List<WordEntity>,

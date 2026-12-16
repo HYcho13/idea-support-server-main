@@ -24,6 +24,16 @@ class IdeaController(private val service: IdeaService, private val mapper: Objec
 	): ResponseEntity<CreateIdeaOutDto> = service.create(input).let { ResponseEntity.status(if (it.cached) 200 else 201).body(it) }
 
 	@Api(
+		path = ApiPaths.COLLISION_IDEAS,
+		method = RequestMethod.POST,
+		summary = "충돌 조합 아이디어 생성",
+		description = "서로 다른 카테고리에서 고른 단어 3개로 아이디어를 생성합니다.",
+	)
+	fun createCollision(
+		@Valid @RequestBody input: CreateCollisionIdeaInDto,
+	): ResponseEntity<CreateIdeaOutDto> = service.createCollision(input).let { ResponseEntity.status(if (it.cached) 200 else 201).body(it) }
+
+	@Api(
 		path = ApiPaths.IDEA,
 		summary = "아이디어 조회",
 		description = "저장된 결과를 조회합니다.",
@@ -43,6 +53,17 @@ class IdeaController(private val service: IdeaService, private val mapper: Objec
 	) = ResponseEntity.status(201).body(service.recombine(id))
 
 	@Api(
+		path = ApiPaths.IDEA_NAMES,
+		method = RequestMethod.POST,
+		summary = "아이디어 이름 만들기",
+		description = "선택한 분위기로 신조어·메뉴명·상품명 후보를 3~5개 생성합니다.",
+	)
+	fun names(
+		@PathVariable id: String,
+		@Valid @RequestBody input: CreateIdeaNamesInDto,
+	) = service.names(id, input)
+
+	@Api(
 		path = ApiPaths.IDEAS_STREAM,
 		method = RequestMethod.POST,
 		summary = "아이디어 생성 (스트리밍)",
@@ -52,6 +73,17 @@ class IdeaController(private val service: IdeaService, private val mapper: Objec
 		@Valid @RequestBody input: CreateIdeaInDto,
 		response: HttpServletResponse,
 	) = IdeaStreamWriter(response, mapper).run { onPartial -> service.create(input, onPartial) }
+
+	@Api(
+		path = ApiPaths.COLLISION_IDEAS_STREAM,
+		method = RequestMethod.POST,
+		summary = "충돌 조합 아이디어 생성 (스트리밍)",
+		description = "서로 다른 카테고리 단어 3개의 생성 결과를 NDJSON으로 보냅니다.",
+	)
+	fun createCollisionStream(
+		@Valid @RequestBody input: CreateCollisionIdeaInDto,
+		response: HttpServletResponse,
+	) = IdeaStreamWriter(response, mapper).run { onPartial -> service.createCollision(input, onPartial) }
 
 	@Api(
 		path = ApiPaths.RECOMBINE_IDEA_STREAM,

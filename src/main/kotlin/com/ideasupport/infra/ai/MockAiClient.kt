@@ -2,6 +2,7 @@ package com.ideasupport.infra.ai
 import org.springframework.stereotype.Component
 import org.springframework.beans.factory.annotation.Value
 import com.ideasupport.core.dto.app.idea.GeneratedIdeaDto
+import com.ideasupport.core.dto.app.idea.GeneratedIdeaNamesDto
 import com.ideasupport.core.dto.app.recipe.*
 import com.ideasupport.core.dto.app.word.WordOutDto
 import com.ideasupport.core.dto.app.guide.*
@@ -113,6 +114,26 @@ class MockAiClient(
 				GuideStepDto(index + 1, heading, detail)
 			},
 		)
+	}
+
+	override fun generateNames(
+		title: String,
+		content: String,
+		words: List<String>,
+		tone: String,
+		variation: Int,
+	): GeneratedIdeaNamesDto {
+		val first = words.firstOrNull().orEmpty()
+		val last = words.lastOrNull().orEmpty()
+		val options =
+			when (tone) {
+				"cute" -> listOf("${first}몽", "작은 $last", "$first 소풍", "${last}콩")
+				"hip" -> listOf("$first LAB", "$last WAVE", "$first STUDIO", "$last MIX")
+				"premium" -> listOf("$first 아틀리에", "$last 셀렉트", "$first 시그니처", "$last 컬렉션")
+				else -> listOf("$first 연결", "$last 노트", "$first 프로젝트", "$last 한 장")
+			}
+		val shift = variation.mod(options.size)
+		return GeneratedIdeaNamesDto(options.drop(shift) + options.take(shift))
 	}
 
 	override fun selectWords(
